@@ -89,7 +89,7 @@ export default function List() {
                       icon: 'delete',
                       text: t('common:btn.delete'),
                       danger: true,
-                      disabled: record.enabled === true || record.created_by === 'system',
+                      disabled: record.enabled === true,
                       tooltip: record.enabled === true ? t('cannot_delete_when_enabled') : undefined,
                       onClick: () => {
                         Modal.confirm({
@@ -169,7 +169,6 @@ export default function List() {
                       <Switch
                         size='small'
                         checked={val}
-                        disabled={record.created_by === 'system'}
                         onChange={(checked) => {
                           putItem(record.id, {
                             ...record,
