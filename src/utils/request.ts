@@ -78,9 +78,14 @@ request.interceptors.request.use((url, options) => {
   headers["Authorization"] = `Bearer ${Cookies.get("access_token") || ""}`;
   headers["X-Language"] = i18next.language;
   headers["Bg-debug"] = 1;
+  let method = options.method;
+  if (typeof method === "string" && method.toUpperCase() === "DELETE") {
+    method = "POST";
+    headers["X-HTTP-Method-Override"] = "DELETE";
+  }
   return {
     url,
-    options: { ...options, headers },
+    options: { ...options, method, headers },
   };
 });
 
