@@ -35,6 +35,7 @@ export type FormValues = {
   name: string;
   description: string;
   enabled: boolean;
+  is_default: boolean;
 
   api_type: 'openai' | 'claude' | 'gemini';
   api_url: string;
