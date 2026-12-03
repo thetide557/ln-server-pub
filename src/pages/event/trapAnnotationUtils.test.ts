@@ -1,7 +1,10 @@
 import {
   buildEventAnnotationRows,
+  isCtyunKafkaAnnotations,
   isHuaweiTrapAnnotations,
+  isRedundantCtyunDescription,
   isRedundantTrapDescription,
+  parseCtyunContentRows,
   parseTrapKvPairs,
 } from './trapAnnotationUtils';
 
@@ -121,6 +124,7 @@ describe('trapAnnotationUtils SRE deduplication and dynamic kv splitting', () =>
       空属性: '-',
     };
     expect(isHuaweiTrapAnnotations(normalPromEvent)).toBe(false);
+    expect(isCtyunKafkaAnnotations(normalPromEvent)).toBe(false);
     expect(buildEventAnnotationRows(normalPromEvent)).toEqual([
       { key: '原末尾属性', value: '原末尾属性值' },
       { key: '空属性', value: '-' },
@@ -129,34 +133,152 @@ describe('trapAnnotationUtils SRE deduplication and dynamic kv splitting', () =>
     expect(isRedundantTrapDescription('CPU > 90%')).toBe(false);
   });
 
-  it('passes through CTYun Zhiwei Kafka annotations (without 告警流水号 or Trap OID) in exact OrderedAnnotations key order and complete values', () => {
-    const ctyunKafkaAnnotations = {
-      '告警事件ID(converge_id)': '98f2a1d0b4e74c31a56f9201',
-      设备IP: '21.40.143.40',
-      '资源池(IDC)': '陕西工业云天翼云专区',
-      关联告警项: '主机CPU使用率告警',
-      告警标题: '主机CPU利用率超阈值',
-      告警内容: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%',
-      告警类型: '主机监控',
-      源端告警级别: '4 (警告)',
-      首次发生时间: '2026-11-30 21:30:00',
-      首次接收时间: '2026-11-30 21:30:01.123',
-      备注占位: '-',
+  it('splits CTYun host20 18:01 production Trap-forwarded alert in both backend-purified and unpurified raw JSON forms without colliding with Huawei Trap OID', () => {
+    const baseTop = {
+      '告警事件ID(converge_id)': '9d038f23-049d-4b70-9674-3e1c578a85ad',
+      设备IP: '127.0.0.1',
+      '资源池(IDC)': 'cn-sn-sia15-hybrid-industry',
+      关联告警项: '[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）',
+      告警标题: '[[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）] 127.0.0.1',
+      告警类型: 'OtherAlert',
+      源端告警级别: '1 (灾难)',
+      首次触发时间: '2026-12-03 18:01:46',
+      首次接收时间: '2026-12-03 18:01:47.102',
+      描述: '资源池 cn-sn-sia15-hybrid-industry 设备 127.0.0.1 上报 [[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）] [[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）] 127.0.0.1（事件ID 9d038f23-049d-4b70-9674-3e1c578a85ad，源端级别 1 (灾难)）',
     };
 
-    expect(isHuaweiTrapAnnotations(ctyunKafkaAnnotations)).toBe(false);
-    expect(buildEventAnnotationRows(ctyunKafkaAnnotations)).toEqual([
-      { key: '告警事件ID(converge_id)', value: '98f2a1d0b4e74c31a56f9201' },
+    // 1) 后端提纯态（经 SQL 将 \n 转为 " | "、= 转为 "≡"）
+    const purifiedEvent = {
+      ...baseTop,
+      告警内容: '告警对象：1.3.6.1.2.1.1.6.0: just\u00a0here | Trap OID：.1.3.6.1.4.1.37945.1.1.131339',
+    };
+
+    expect(isCtyunKafkaAnnotations(purifiedEvent)).toBe(true);
+    expect(isHuaweiTrapAnnotations(purifiedEvent)).toBe(false);
+    // 即使顶层已有 Trap OID，只要含 告警事件ID(converge_id) 也绝不误入华为分支
+    expect(isHuaweiTrapAnnotations({ ...purifiedEvent, 'Trap OID': '.1.3.6.1.4.1.37945.1.1.131339' })).toBe(false);
+
+    const purifiedRows = buildEventAnnotationRows(purifiedEvent);
+    expect(purifiedRows).toEqual([
+      { key: '告警事件ID(converge_id)', value: '9d038f23-049d-4b70-9674-3e1c578a85ad' },
+      { key: '设备IP', value: '127.0.0.1' },
+      { key: '资源池(IDC)', value: 'cn-sn-sia15-hybrid-industry' },
+      { key: '关联告警项', value: '[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）' },
+      { key: '告警标题', value: '[[trap告警]电压大于UNR值（trapOverVoltageNonRecoverableHigh）] 127.0.0.1' },
+      { key: '告警对象', value: '1.3.6.1.2.1.1.6.0: just here' },
+      { key: '告警类型', value: 'OtherAlert' },
+      { key: '源端告警级别', value: '1 (灾难)' },
+      { key: '首次触发时间', value: '2026-12-03 18:01:46' },
+      { key: '首次接收时间', value: '2026-12-03 18:01:47.102' },
+      { key: 'Trap OID', value: '.1.3.6.1.4.1.37945.1.1.131339' },
+    ]);
+
+    // 2) 未提纯原始多行态（含 \u00a0、缩进续行、处理建议：— 与 ──────────────── 原始数据 ──────────────── JSON）
+    const unpurifiedRawContent =
+      '设备IP：127.0.0.1\n' +
+      '告警：电压大于UNR值（trapOverVoltageNonRecoverableHigh）\n' +
+      '告警对象：\n' +
+      '  1.3.6.1.2.1.1.6.0：just\u00a0here\n' +
+      '处理建议：—\n' +
+      '──────────────── 原始数据 ────────────────\n' +
+      '{"1.3.6.1.2.1.1.6.0":"just\u00a0here","1.3.6.1.6.3.1.1.4.1.0":"1.3.6.1.4.1.37945.1.1.131339","idc":"cn-sn-sia15-hybrid-industry","ip":"127.0.0.1","oid":".1.3.6.1.4.1.37945.1.1.131339"}';
+
+    const unpurifiedEvent = {
+      ...baseTop,
+      告警内容: unpurifiedRawContent,
+    };
+    expect(buildEventAnnotationRows(unpurifiedEvent)).toEqual(purifiedRows);
+  });
+
+  it('splits CTYun V2 single-line metric threshold alerts (with = or SQL-escaped ≡ and optional IP:) into 监控指标 and 当前触发值', () => {
+    expect(
+      parseCtyunContentRows('21.40.143.40:云管数据库当前sql执行超时个数≡2 个'),
+    ).toEqual([
+      { key: '监控指标', value: '云管数据库当前sql执行超时个数' },
+      { key: '当前触发值', value: '2 个' },
+    ]);
+
+    const metricEvent = {
+      '告警事件ID(converge_id)': 'v2-metric-001',
+      设备IP: '21.40.143.40',
+      '资源池(IDC)': 'cn-sn-sia15-hybrid-industry',
+      关联告警项: '数据库SQL超时告警',
+      告警标题: '云管数据库SQL超时',
+      告警内容: '云管数据库当前sql执行超时个数≡2 个',
+      告警类型: 'RDSAlert',
+      源端告警级别: '4 (警告)',
+      首次触发时间: '2026-12-03 18:10:00',
+      首次接收时间: '2026-12-03 18:10:01.005',
+      备注占位: '-',
+      描述: '资源池 cn-sn-sia15-hybrid-industry 设备 21.40.143.40 上报 [数据库SQL超时告警] 云管数据库SQL超时（事件ID v2-metric-001，源端级别 4 (警告)）',
+    };
+
+    expect(buildEventAnnotationRows(metricEvent)).toEqual([
+      { key: '告警事件ID(converge_id)', value: 'v2-metric-001' },
       { key: '设备IP', value: '21.40.143.40' },
-      { key: '资源池(IDC)', value: '陕西工业云天翼云专区' },
-      { key: '关联告警项', value: '主机CPU使用率告警' },
-      { key: '告警标题', value: '主机CPU利用率超阈值' },
-      { key: '告警内容', value: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%' },
-      { key: '告警类型', value: '主机监控' },
+      { key: '资源池(IDC)', value: 'cn-sn-sia15-hybrid-industry' },
+      { key: '关联告警项', value: '数据库SQL超时告警' },
+      { key: '告警标题', value: '云管数据库SQL超时' },
+      { key: '监控指标', value: '云管数据库当前sql执行超时个数' },
+      { key: '当前触发值', value: '2 个' },
+      { key: '告警类型', value: 'RDSAlert' },
       { key: '源端告警级别', value: '4 (警告)' },
-      { key: '首次发生时间', value: '2026-11-30 21:30:00' },
-      { key: '首次接收时间', value: '2026-11-30 21:30:01.123' },
-      { key: '备注占位', value: '-' },
+      { key: '首次触发时间', value: '2026-12-03 18:10:00' },
+      { key: '首次接收时间', value: '2026-12-03 18:10:01.005' },
+    ]);
+  });
+
+  it('retains non-empty 处理建议, falls back losslessly for free-text 告警内容, and keeps custom non-redundant 描述', () => {
+    const adviceEvent = {
+      '告警事件ID(converge_id)': 'ctyun-advice-002',
+      设备IP: '10.20.30.40',
+      '资源池(IDC)': 'cn-sn-sia15-hybrid-industry',
+      关联告警项: '服务器电源模块故障',
+      告警标题: 'PSU1 输入掉电',
+      告警内容: '告警对象：PSU1 (Slot≡1) | 处理建议：请立即检查机柜A路PDU供电或更换电源模块 | Trap OID：.1.3.6.1.4.1.2011.2.235.1.1',
+      告警类型: 'HardwareAlert',
+      源端告警级别: '2 (严重)',
+      自定义工单号: 'WO-20261203-09',
+      描述: '值班SRE人工备注：已联系机房驻场核查A路市电',
+    };
+
+    expect(isRedundantCtyunDescription(adviceEvent.描述)).toBe(false);
+    expect(
+      isRedundantCtyunDescription('资源池 cn-sn-sia15 设备 10.20.30.40 上报 [服务器电源模块故障] PSU1'),
+    ).toBe(true);
+
+    expect(buildEventAnnotationRows(adviceEvent)).toEqual([
+      { key: '告警事件ID(converge_id)', value: 'ctyun-advice-002' },
+      { key: '设备IP', value: '10.20.30.40' },
+      { key: '资源池(IDC)', value: 'cn-sn-sia15-hybrid-industry' },
+      { key: '关联告警项', value: '服务器电源模块故障' },
+      { key: '告警标题', value: 'PSU1 输入掉电' },
+      { key: '告警对象', value: 'PSU1 (Slot=1)' },
+      { key: '处理建议', value: '请立即检查机柜A路PDU供电或更换电源模块' },
+      { key: '告警类型', value: 'HardwareAlert' },
+      { key: '源端告警级别', value: '2 (严重)' },
+      { key: 'Trap OID', value: '.1.3.6.1.4.1.2011.2.235.1.1' },
+      { key: '自定义工单号', value: 'WO-20261203-09' },
+      { key: '描述', value: '值班SRE人工备注：已联系机房驻场核查A路市电' },
+    ]);
+
+    // 纯自由文本无损兜底（含普通逗号多子句文本，也不吞字不误拆）
+    const freeTextEvent = {
+      '告警事件ID(converge_id)': 'ctyun-freetext-003',
+      设备IP: '21.40.143.41',
+      告警内容: '磁盘只读故障，请尽快排查文件系统挂载状态',
+    };
+    expect(buildEventAnnotationRows(freeTextEvent)).toEqual([
+      { key: '告警事件ID(converge_id)', value: 'ctyun-freetext-003' },
+      { key: '设备IP', value: '21.40.143.41' },
+      { key: '告警内容', value: '磁盘只读故障，请尽快排查文件系统挂载状态' },
+    ]);
+
+    // 含前导 IP: + 逗号复合句（如 "21.40.143.40: CPU使用率持续高于90%, 当前值≡95.2%"）同样无损兜底保留完整文本
+    expect(
+      parseCtyunContentRows('21.40.143.40: CPU使用率持续高于90%, 当前值≡95.2%'),
+    ).toEqual([
+      { key: '告警内容', value: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%' },
     ]);
   });
 });
