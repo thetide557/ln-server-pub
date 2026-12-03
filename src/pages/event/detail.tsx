@@ -64,7 +64,6 @@ import '@/plugins/clickHouse/locale';
 // src/pages/alertRules/index.tsx:30 注册，本页的 import 链不经过它 —— 这里补一行只做注册的 import。
 import '@/pages/alertRules/locale';
 import './detail.less';
-import GyyTrapPropertyRows from './GyyTrapPropertyRows';
 import { buildEventAnnotationRows } from './trapAnnotationUtils';
 import { getStrategiesByRuleIds } from '@/services/warning';
 import Solution from './Solution'
@@ -632,11 +631,6 @@ const EventDetailPage: React.FC = () => {
                       </div>
                     );
                   })}
-                <GyyTrapPropertyRows
-                  eventId={eventId}
-                  isHistory={isHistory}
-                  enabled={eventDetail.has_gyy_trap_properties === true}
-                />
                 <Solution ruleId={eventDetail.rule_id} />
               </div>
             )}

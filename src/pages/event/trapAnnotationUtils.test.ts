@@ -128,4 +128,35 @@ describe('trapAnnotationUtils SRE deduplication and dynamic kv splitting', () =>
     expect(isRedundantTrapDescription('设备 1.1.1.1 上报 通信告警')).toBe(true);
     expect(isRedundantTrapDescription('CPU > 90%')).toBe(false);
   });
+
+  it('passes through CTYun Zhiwei Kafka annotations (without 告警流水号 or Trap OID) in exact OrderedAnnotations key order and complete values', () => {
+    const ctyunKafkaAnnotations = {
+      '告警事件ID(converge_id)': '98f2a1d0b4e74c31a56f9201',
+      设备IP: '21.40.143.40',
+      '资源池(IDC)': '陕西工业云天翼云专区',
+      关联告警项: '主机CPU使用率告警',
+      告警标题: '主机CPU利用率超阈值',
+      告警内容: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%',
+      告警类型: '主机监控',
+      源端告警级别: '4 (警告)',
+      首次发生时间: '2026-11-30 21:30:00',
+      首次接收时间: '2026-11-30 21:30:01.123',
+      备注占位: '-',
+    };
+
+    expect(isHuaweiTrapAnnotations(ctyunKafkaAnnotations)).toBe(false);
+    expect(buildEventAnnotationRows(ctyunKafkaAnnotations)).toEqual([
+      { key: '告警事件ID(converge_id)', value: '98f2a1d0b4e74c31a56f9201' },
+      { key: '设备IP', value: '21.40.143.40' },
+      { key: '资源池(IDC)', value: '陕西工业云天翼云专区' },
+      { key: '关联告警项', value: '主机CPU使用率告警' },
+      { key: '告警标题', value: '主机CPU利用率超阈值' },
+      { key: '告警内容', value: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%' },
+      { key: '告警类型', value: '主机监控' },
+      { key: '源端告警级别', value: '4 (警告)' },
+      { key: '首次发生时间', value: '2026-11-30 21:30:00' },
+      { key: '首次接收时间', value: '2026-11-30 21:30:01.123' },
+      { key: '备注占位', value: '-' },
+    ]);
+  });
 });
