@@ -78,6 +78,8 @@ function index(props: IProps) {
   const { datasourceValue, themeMode, dashboardId, id, variableConfig, isPreview, onCloneClick, onShareClick, onEditClick, onDeleteClick, onFullScreenClick, onTopNChange, isHome } = props;
   const [time, setTime] = useState(props.time);
   const [visible, setVisible] = useState(false);
+  // 时序图端口（序列）筛选：值为序列名，空值表示展示全部端口
+  const [selectedSerie, setSelectedSerie] = useState<string>();
   const values = _.cloneDeep(props.values);
   const ref = useRef<HTMLDivElement>(null);
   const bodyWrapRef = useRef<HTMLDivElement>(null);
@@ -108,9 +110,12 @@ function index(props: IProps) {
   if (typeof _.get(values, 'custom.colorRange') === 'string') {
     _.set(values, 'custom.colorRange', _.split(_.get(values, 'custom.colorRange'), ','));
   }
+  // 端口筛选项：仅时序图且存在多个序列（端口）时展示
+  const serieOptions = _.uniq(_.compact(_.map(series, 'name')));
+  const showSerieFilter = ['timeseries', 'timeseriesN'].indexOf(values.type as string) > -1 && serieOptions.length > 1;
   const subProps = {
     values,
-    series,
+    series: selectedSerie ? _.filter(series, (item) => item.name === selectedSerie) : series,
   };
   const RendererCptMap = {
     timeseries: () => <Timeseries {...subProps} themeMode={themeMode} time={time} />,
@@ -187,6 +192,27 @@ function index(props: IProps) {
                 <div className='renderer-header-desc'>{description ? <InfoCircleOutlined /> : <LinkOutlined />}</div>
               </Tooltip>
             ) : null}
+            {showSerieFilter && (
+              <Select
+                size='small'
+                allowClear
+                showSearch
+                placeholder='选择端口'
+                value={selectedSerie}
+                onChange={(value) => setSelectedSerie(value)}
+                style={{ width: 180, marginLeft: 12, flexShrink: 0 }}
+                dropdownMatchSelectWidth={false}
+                getPopupContainer={() => document.body}
+              >
+                {_.map(serieOptions, (item) => {
+                  return (
+                    <Select.Option key={item} value={item}>
+                      {item}
+                    </Select.Option>
+                  );
+                })}
+              </Select>
+            )}
             {values.type === 'barGauge' && values.custom?.showTopN && onTopNChange && (
               <div style={{ marginLeft: 18, display: 'flex', alignItems: 'center' }}>
                 <span>Top&nbsp;</span>
