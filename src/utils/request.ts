@@ -71,18 +71,57 @@ const combineLoginURL = (): string => {
   return `/login${location.pathname != "/" ? "?redirect=" + encodeURIComponent(location.pathname + location.search) : ""}`;
 };
 
-request.interceptors.request.use((url, options) => {
-  let headers = {
-    ...options.headers,
-  };
-  headers["Authorization"] = `Bearer ${Cookies.get("access_token") || ""}`;
-  headers["X-Language"] = i18next.language;
-  headers["Bg-debug"] = 1;
-  let method = options.method;
-  if (typeof method === "string" && method.toUpperCase() === "DELETE") {
-    method = "POST";
-    headers["X-HTTP-Method-Override"] = "DELETE";
+export type MethodOverrideMode = "DELETE" | "ALL" | "OFF";
+
+export const resolveMethodOverrideMode = (rawMode?: unknown): MethodOverrideMode => {
+  if (typeof rawMode === "string") {
+    const normalized = rawMode.trim().toUpperCase();
+    if (normalized === "OFF") {
+      return "OFF";
+    }
+    if (normalized === "ALL") {
+      return "ALL";
+    }
+    if (normalized === "DELETE") {
+      return "DELETE";
+    }
   }
+  return "DELETE";
+};
+
+export const applyMethodOverride = (
+  method: string | undefined,
+  headers: Record<string, any> = {},
+  rawMode: unknown = typeof window !== "undefined" ? (window as any).__LN_METHOD_OVERRIDE__ : undefined,
+): { method: string | undefined; headers: Record<string, any> } => {
+  const nextHeaders: Record<string, any> = { ...headers };
+  if (typeof method !== "string") {
+    return { method, headers: nextHeaders };
+  }
+  const mode = resolveMethodOverrideMode(rawMode);
+  if (mode === "OFF") {
+    return { method, headers: nextHeaders };
+  }
+  const upperMethod = method.trim().toUpperCase();
+  const shouldOverride =
+    mode === "ALL"
+      ? upperMethod === "DELETE" || upperMethod === "PUT" || upperMethod === "PATCH"
+      : upperMethod === "DELETE";
+  if (shouldOverride) {
+    nextHeaders["X-HTTP-Method-Override"] = upperMethod;
+    return { method: "POST", headers: nextHeaders };
+  }
+  return { method, headers: nextHeaders };
+};
+
+request.interceptors.request.use((url, options) => {
+  const baseHeaders: Record<string, any> = {
+    ...options.headers,
+    Authorization: `Bearer ${Cookies.get("access_token") || ""}`,
+    "X-Language": i18next.language,
+    "Bg-debug": 1,
+  };
+  const { method, headers } = applyMethodOverride(options.method, baseHeaders);
   return {
     url,
     options: { ...options, method, headers },
