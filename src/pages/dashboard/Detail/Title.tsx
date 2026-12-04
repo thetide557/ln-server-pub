@@ -159,28 +159,25 @@ export default function Title(props: IProps) {
         <div className='title' style={{ width: '205px' }}>
           {dashboard.name}
         </div>
-        {showAiAnalysis && (
-          <span style={{ marginLeft: 8, display: 'inline-flex' }}>
-            <AiButton
-              size='small'
-              queryAction={{
-                param: {
-                  dashboard_id: dashboard.id,
-                  variables: _.map(variableConfig, (v: any) => ({ name: v.name, value: v.value })),
-                  range: timeRangeUnix(range),
-                },
-              }}
-              promptList={getDashboardDetailPrompts(i18n.language)}
-              initialMessage={getDashboardDetailPrompts(i18n.language)[0]}
-            >
-              {tAiChat('flash_button.dashboard_analysis')}
-            </AiButton>
-          </span>
-        )}
       </div>
       {
         <div className='dashboard-detail-header-right'>
           <Space>
+            {showAiAnalysis && (
+              <AiButton
+                queryAction={{
+                  param: {
+                    dashboard_id: dashboard.id,
+                    variables: _.map(variableConfig, (v: any) => ({ name: v.name, value: v.value })),
+                    range: timeRangeUnix(range),
+                  },
+                }}
+                promptList={getDashboardDetailPrompts(i18n.language)}
+                initialMessage={getDashboardDetailPrompts(i18n.language)[0]}
+              >
+                {tAiChat('flash_button.dashboard_analysis')}
+              </AiButton>
+            )}
             {isAuthorized && (
               <Dropdown
                 trigger={['click']}

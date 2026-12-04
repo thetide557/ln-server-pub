@@ -112,7 +112,7 @@ export default function () {
           setTheme({
             title: dat.login_title,
             logo: normalizeLogoUrl(dat.logo_top) || '',
-            icon: normalizeLogoUrl(dat.logo_title) || ''
+            icon: normalizeLogoUrl(dat.logo_title) || '',
           });
           confirm({
             title: '系统提醒',
