@@ -59,6 +59,19 @@ const x6Chunk = [
   "@antv/x6-plugin-transform",
 ];
 const antvChunk = ["@ant-design/graphs", "@ant-design/plots"];
+const echartsChunk = ["echarts"];
+const carbonChunk = ["carbon-components", "carbon-components-react", "carbon-icons"];
+const docExportChunk = ["jspdf", "html2canvas", "jszip"];
+const markdownSyntaxChunk = [
+  "react-syntax-highlighter",
+  "react-markdown",
+  "marked",
+  "rehype-raw",
+  "remark-gfm",
+  "dompurify",
+];
+const monacoChunk = ["@fc-components/monaco-editor"];
+const g2Chunk = ["@antv/g2"];
 const baseUrl = "http://127.0.0.1:17000/";
 
 // https://vitejs.dev/config/
@@ -168,9 +181,9 @@ export default defineConfig(({ mode }) => ({
     target: "chrome63",
     outDir: "pub",
     chunkSizeWarningLimit: 650,
-    sourcemap: true,
+    sourcemap: false,
     rollupOptions: {
-      plugins: [visualizer()],
+      plugins: process.env.ANALYZE === "true" ? [visualizer()] : [],
       output: {
         manualChunks: {
           vendor: chunk1,
@@ -179,6 +192,12 @@ export default defineConfig(({ mode }) => ({
           antdChunk: antdChunk,
           x6Chunk: x6Chunk,
           antvChunk: antvChunk,
+          echartsChunk: echartsChunk,
+          carbonChunk: carbonChunk,
+          docExportChunk: docExportChunk,
+          markdownSyntaxChunk: markdownSyntaxChunk,
+          monacoChunk: monacoChunk,
+          g2Chunk: g2Chunk,
         },
       },
     },
