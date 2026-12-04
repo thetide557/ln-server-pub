@@ -59,6 +59,19 @@ const x6Chunk = [
   "@antv/x6-plugin-transform",
 ];
 const antvChunk = ["@ant-design/graphs", "@ant-design/plots"];
+const echartsChunk = ["echarts"];
+const carbonChunk = ["carbon-components", "carbon-components-react", "carbon-icons"];
+const docExportChunk = ["jspdf", "html2canvas", "jszip"];
+const markdownSyntaxChunk = [
+  "react-syntax-highlighter",
+  "react-markdown",
+  "marked",
+  "rehype-raw",
+  "remark-gfm",
+  "dompurify",
+];
+const monacoChunk = ["@fc-components/monaco-editor"];
+const g2Chunk = ["@antv/g2"];
 const baseUrl = "http://20.25.102.244:17000/";
 
 // https://vitejs.dev/config/
@@ -175,9 +188,7 @@ export default defineConfig(({ mode }) => ({
     target: "chrome63",
     outDir: "pub",
     chunkSizeWarningLimit: 650,
-    // 生产构建默认不生成 sourcemap：全量 sourcemap 是本项目打包慢、且在渲染 chunk
-    // 阶段触发 OOM（heap out of memory）的主因。需要排障时以 SOURCE_MAP=true 开启。
-    sourcemap: process.env.SOURCE_MAP === "true",
+    sourcemap: false,
     rollupOptions: {
       // 体积分析可视化插件仅按需启用（ANALYZE=true），避免拖慢常规打包并额外产出 stats.html
       plugins: process.env.ANALYZE === "true" ? [visualizer()] : [],
@@ -189,6 +200,12 @@ export default defineConfig(({ mode }) => ({
           antdChunk: antdChunk,
           x6Chunk: x6Chunk,
           antvChunk: antvChunk,
+          echartsChunk: echartsChunk,
+          carbonChunk: carbonChunk,
+          docExportChunk: docExportChunk,
+          markdownSyntaxChunk: markdownSyntaxChunk,
+          monacoChunk: monacoChunk,
+          g2Chunk: g2Chunk,
         },
       },
     },
