@@ -2,13 +2,13 @@ import React, { useState, useRef, useEffect, useContext, memo } from 'react';
 import _ from 'lodash';
 import moment from 'moment';
 import { useTranslation } from 'react-i18next';
-import { useInterval } from 'ahooks';
+// import { useInterval } from 'ahooks';
 import { useLocation } from 'react-router-dom';
 import queryString from 'query-string';
 import { message } from 'antd';
 import { IRawTimeRange, getDefaultValue, isValid } from '@/components/TimeRangePicker';
 import { Dashboard } from '@/store/dashboardInterface';
-import { getDashboard, updateDashboardConfigs, getDashboardPure, getBuiltinDashboard } from '@/services/dashboardV2';
+import { getDashboard, updateDashboardConfigs, getBuiltinDashboard } from '@/services/dashboardV2';
 import { CommonStateContext } from '@/App';
 import { useSearchParam, useWindowSize } from 'react-use';
 import '../dashboard/Detail/style.less';
@@ -150,6 +150,9 @@ const Board = (props: IProps) => {
     }
   }, [id, panel]);
 
+  /*
+   * 2026-10-05 N16 todo②（用户 M229 ④）对齐补齐：注释掉全屏图表弹窗残留的 2 秒轮询，消除生产环境下无效高频轮询与潜在 403 弹窗。
+   * 保留不删，便于将来公开看板需要时恢复。
   useInterval(() => {
     if (import.meta.env.PROD && dashboard.id) {
       getDashboardPure(_.toString(dashboard.id)).then((res) => {
@@ -161,6 +164,7 @@ const Board = (props: IProps) => {
       });
     }
   }, 2000);
+  */
 
   return (
     <div style={{ height: size.height * 0.6 }}>

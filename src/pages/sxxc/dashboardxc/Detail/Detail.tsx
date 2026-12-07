@@ -19,7 +19,7 @@ import _ from 'lodash';
 import moment from 'moment';
 import semver from 'semver';
 import { useTranslation } from 'react-i18next';
-import { useInterval, useLocalStorageState } from 'ahooks';
+import { useLocalStorageState } from 'ahooks';
 import { v4 as uuidv4 } from 'uuid';
 import { useParams, useHistory, useLocation } from 'react-router-dom';
 import queryString from 'query-string';
@@ -27,7 +27,7 @@ import { Alert, Modal, Button, message } from 'antd';
 import PageLayout from '@/components/pageLayout';
 import { IRawTimeRange, getDefaultValue, isValid } from '@/components/TimeRangePicker';
 import { Dashboard } from '@/store/dashboardInterface';
-import { getDashboard, updateDashboardConfigs, getDashboardPure, getBuiltinDashboard } from '@/services/dashboardV2';
+import { getDashboard, updateDashboardConfigs, getBuiltinDashboard } from '@/services/dashboardV2';
 import { SetTmpChartData } from '@/services/metric';
 import { CommonStateContext } from '@/App';
 import MigrationModal from '@/pages/help/migrate/MigrationModal';
@@ -219,6 +219,9 @@ export default function DetailV2(props: IProps) {
     refresh();
   }, [id]);
 
+  /*
+   * 2026-10-05 N16 todo②（用户 M229 ④）对齐补齐：注释掉定制看板详情页残留的 2 秒轮询，消除生产环境下无效高频轮询与潜在 403 弹窗。
+   * 保留不删，便于将来公开看板需要时恢复。
   useInterval(() => {
     if (import.meta.env.PROD && dashboard.id) {
       getDashboardPure(_.toString(dashboard.id)).then((res) => {
@@ -230,6 +233,7 @@ export default function DetailV2(props: IProps) {
       });
     }
   }, 2000);
+  */
 
   return (
     <div className='home-dashboard'>

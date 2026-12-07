@@ -10,15 +10,28 @@ interface Props {
   showUnauthorized?: boolean;
 }
 
+export const checkIsAuthorized = (
+  allowedPerms: string | string[],
+  perms?: string[],
+  profile?: { admin?: boolean; roles?: string[] },
+): boolean => {
+  if (Boolean(profile?.admin || profile?.roles?.includes('Admin'))) {
+    return true;
+  }
+  const required = Array.isArray(allowedPerms) ? allowedPerms : [allowedPerms];
+  const list = Array.isArray(perms) ? perms : [];
+  return _.every(required, (perm) => _.includes(list, perm));
+};
+
 export default function index(props: Props) {
   const { t } = useTranslation();
   // step6f（ES 升级轮）：fe v9.1.0 的 ICommonState 里权限点数组叫 `perms`，
   // 羚牛 pub 里叫 `permList`（`src/App.tsx:87`）。pub 现有文件不许改，这里改成读 permList。
-  const { permList: perms } = useContext(CommonStateContext);
+  const { permList: perms, profile } = useContext(CommonStateContext);
   const { allowedPerms, children, showUnauthorized } = props;
   const authorized = useMemo(() => {
-    return _.every(allowedPerms, (perm) => _.includes(perms, perm));
-  }, [allowedPerms, perms]);
+    return checkIsAuthorized(allowedPerms, perms, profile);
+  }, [allowedPerms, perms, profile]);
 
   if (authorized) {
     return React.cloneElement(children, _.omit(props, ['allowedPerms', 'children', 'showUnauthorized']));
@@ -31,8 +44,8 @@ export default function index(props: Props) {
 
 export const useIsAuthorized = (allowedPerms: string[]) => {
   // step6f：同上，fe 的 perms 在 pub 里叫 permList。
-  const { permList: perms } = useContext(CommonStateContext);
+  const { permList: perms, profile } = useContext(CommonStateContext);
   return useMemo(() => {
-    return _.every(allowedPerms, (perm) => _.includes(perms, perm));
-  }, [allowedPerms, perms]);
+    return checkIsAuthorized(allowedPerms, perms, profile);
+  }, [allowedPerms, perms, profile]);
 };

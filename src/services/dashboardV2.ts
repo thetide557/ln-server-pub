@@ -150,6 +150,7 @@ export const getBuiltinDashboard = function (data) {
 export const getDashboardPure = function (id: string) {
   return request(`/api/takin/board/${id}/pure`, {
     method: RequestMethod.Get,
+    silence: true,
   }).then((res) => {
     return res.dat;
   });
