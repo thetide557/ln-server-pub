@@ -61,6 +61,7 @@ const ResourceAnalysis: React.FC = () => {
   // 默认选中昨天，非受控 DatePicker 通过 onChange 触发更新
   const [date, setDate] = useState<Moment>(() => moment().subtract(1, 'day'));
   const [filters, setFilters] = useState<ResourceFilters>({
+    vendor: ALL,
     region: ALL,
     tenant: ALL,
     system: ALL,
@@ -84,6 +85,7 @@ const ResourceAnalysis: React.FC = () => {
     () => ({
       date: date.format('YYYY-MM-DD'),
       // ALL 为空字符串：未选择该维度时不传参，由后端按「全部」口径处理
+      vendor: filters.vendor || undefined,
       region: filters.region || undefined,
       tenant: filters.tenant || undefined,
       busigroup: filters.system || undefined,
@@ -116,10 +118,13 @@ const ResourceAnalysis: React.FC = () => {
     };
   }, [query]);
 
-  // 顶部筛选栏选项接口：区域 / 租户 / 业务系统 / 资产类型
+  // 顶部筛选栏选项接口：随日期与云平台联动刷新租户等下拉选项
   useEffect(() => {
     let cancelled = false;
-    getAnalysisFilters()
+    getAnalysisFilters({
+      date: date.format('YYYY-MM-DD'),
+      vendor: filters.vendor || undefined,
+    })
       .then((opts) => {
         if (!cancelled) setApiFilterOptions(opts);
       })
@@ -129,10 +134,14 @@ const ResourceAnalysis: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [date, filters.vendor]);
 
   const options = useMemo(
     () => ({
+      vendor: withAllOption(
+        '全部云平台',
+        apiFilterOptions.vendor && apiFilterOptions.vendor.length > 0 ? apiFilterOptions.vendor : ['华为云', '天翼云'],
+      ),
       region: withAllOption('全部区域', apiFilterOptions.region ?? []),
       tenant: withAllOption('全部租户', apiFilterOptions.tenant ?? []),
       system: withAllOption('全部业务系统', apiFilterOptions.system ?? []),
@@ -142,6 +151,7 @@ const ResourceAnalysis: React.FC = () => {
   );
 
   const filterItems: { key: FilterKey; label: string; options: SelectOption[] }[] = [
+    { key: 'vendor', label: '云平台', options: options.vendor },
     { key: 'region', label: '区域', options: options.region },
     { key: 'tenant', label: '租户', options: options.tenant },
     { key: 'system', label: '业务系统', options: options.system },
@@ -149,13 +159,14 @@ const ResourceAnalysis: React.FC = () => {
   ];
 
   const handleFilterChange = (key: FilterKey) => (value: string) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+    setFilters((prev) => (key === 'vendor' ? { ...prev, vendor: value, tenant: ALL } : { ...prev, [key]: value }));
   };
 
   // 报告顶部的筛选条件摘要，页面与导出共用
   const filterSummary = useMemo(
     () => [
       { label: '日期', value: date.format('YYYY-MM-DD') },
+      { label: '云平台', value: filters.vendor || '全部' },
       { label: '区域', value: filters.region || '全部' },
       { label: '租户', value: filters.tenant || '全部' },
       { label: '业务系统', value: filters.system || '全部' },

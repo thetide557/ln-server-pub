@@ -9,13 +9,14 @@ import type { DetailResourceItem, OverviewCardItem, ResourceUsageData, UnitDetai
 export const ALL = '';
 
 export interface ResourceFilters {
+  vendor: string;
   region: string;
   tenant: string;
   system: string;
   type: string;
 }
 
-export type FilterKey = 'region' | 'tenant' | 'system' | 'type';
+export type FilterKey = 'vendor' | 'region' | 'tenant' | 'system' | 'type';
 
 export interface SelectOption {
   label: string;

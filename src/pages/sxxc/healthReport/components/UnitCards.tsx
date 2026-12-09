@@ -21,11 +21,22 @@ const UnitCards: React.FC<UnitCardsProps> = ({ data }) => (
   <div className="unit-cards">
     {data.map((card) => {
       const tagClass = CHARGE_CLASS[card.serviceType];
+      const hasVendors = Boolean(card.cloudVendors && card.cloudVendors.length > 0);
       return (
         <div className="unit-card" key={card.name}>
           <div className="unit-card-head">
             <span className="unit-card-name">{card.name}</span>
-            {tagClass && <span className={`unit-card-tag unit-card-tag--${tagClass}`}>{card.serviceType}</span>}
+            {(tagClass || hasVendors) && (
+              <span className="unit-card-head-tags">
+                {tagClass && <span className={`unit-card-tag unit-card-tag--${tagClass}`}>{card.serviceType}</span>}
+                {hasVendors &&
+                  card.cloudVendors!.map((v) => (
+                    <span className="unit-card-vendor-tag" key={v}>
+                      {v}
+                    </span>
+                  ))}
+              </span>
+            )}
           </div>
           <ul className="unit-card-metrics">
             <li>

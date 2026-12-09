@@ -371,14 +371,35 @@
   .unit-card-head {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    gap: 10px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
   }
 
   .unit-card-name {
     font-size: 16px;
     font-weight: 600;
     color: #17375e;
+    word-break: break-word;
+  }
+
+  .unit-card-head-tags {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: none;
+  }
+
+  .unit-card-vendor-tag {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+    line-height: 18px;
+    color: #52667a;
+    background: #eef3f8;
+    border: 1px solid #dce5f0;
   }
 
   .unit-card-tag {

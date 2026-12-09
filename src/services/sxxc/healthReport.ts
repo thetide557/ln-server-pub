@@ -16,6 +16,8 @@ import { RequestMethod } from '@/store/common';
 export interface AnalysisQuery {
   /** 查询日期 yyyy-MM-dd，如 "2026-10-09" */
   date?: string;
+  /** 云平台（华为云 / 天翼云） */
+  vendor?: string;
   /** 区域（当前监控侧 label 未写入，传参暂不生效） */
   region?: string;
   /** 租户（同 region，暂不生效） */
@@ -38,14 +40,16 @@ export interface AnalysisFilterItem {
 
 /** 筛选栏数据（后端原始结构，字段可能缺失） */
 export interface AnalysisFilterData {
+  cloudVendor?: AnalysisFilterItem[];
   region: AnalysisFilterItem[];
   tenant: AnalysisFilterItem[];
   businessSystem: AnalysisFilterItem[];
   assetType: AnalysisFilterItem[];
 }
 
-/** 筛选栏选项（前端视图模型：四个下拉各自的名字列表） */
+/** 筛选栏选项（前端视图模型：下拉各自的名字列表） */
 export interface AnalysisFilterOptions {
+  vendor: string[];
   region: string[];
   tenant: string[];
   system: string[];
@@ -65,13 +69,16 @@ const toNameList = (list: unknown): string[] => {
   return list.map(toName).filter((name) => name !== '');
 };
 
-/** 获取顶部筛选栏的四个下拉选项（区域 / 租户 / 业务系统 / 资产类型） */
-export function getAnalysisFilters(): Promise<AnalysisFilterOptions> {
+/** 获取顶部筛选栏下拉选项（云平台 / 区域 / 租户 / 业务系统 / 资产类型） */
+export function getAnalysisFilters(params?: { date?: string; vendor?: string }): Promise<AnalysisFilterOptions> {
   return request(`/sxxcTask/biz/analysis/filters`, {
     method: RequestMethod.Get,
+    params,
   }).then((res): AnalysisFilterOptions => {
     const data = res?.data ?? {};
+    const vendorList = toNameList(data.cloudVendor);
     return {
+      vendor: vendorList.length > 0 ? vendorList : ['华为云', '天翼云'],
       region: toNameList(data.region),
       tenant: toNameList(data.tenant),
       system: toNameList(data.businessSystem),
@@ -288,6 +295,8 @@ export interface UnitDetailItem {
   memCount: number;
   /** 存储总量（GB） */
   storageCount: number;
+  /** 承载云平台列表（如 ["华为云", "天翼云"]） */
+  cloudVendors?: string[];
 }
 
 /** 获取上云单位资源明细（与三个租户排名图数据同源） */
@@ -305,6 +314,7 @@ export function getAnalysisUnitDetail(params?: AnalysisQuery): Promise<UnitDetai
       cpuCount: toNum(item?.cpuCount),
       memCount: toNum(item?.memCount),
       storageCount: toNum(item?.storageCount),
+      cloudVendors: Array.isArray(item?.cloudVendors) ? item.cloudVendors.map(toStr).filter(Boolean) : undefined,
     }));
   });
 }
