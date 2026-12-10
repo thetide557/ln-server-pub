@@ -281,4 +281,207 @@ describe('trapAnnotationUtils SRE deduplication and dynamic kv splitting', () =>
       { key: '告警内容', value: '21.40.143.40: CPU使用率持续高于90%, 当前值=95.2%' },
     ]);
   });
+
+  describe('host20 live production edge-case samples (#40F tuple & depth-state-machine)', () => {
+    it('unpacks positional tuple schema in events 27642 & 27654: renames outer IP to 节点标识(IP), isolates triggered [YES:0] metric, and folds 8 NA items without losing metric names', () => {
+      const event27642Annotations = {
+        SNMP引擎ID: '80001370011419e00c',
+        SNMP版本: '3',
+        'Trap OID': '1.3.6.1.4.1.2011.2.15.2.4.3.3.0.1',
+        Trap接收时间: '2026-12-10 13:59:24',
+        trap来源IP: '20.25.224.12',
+        '告警ID(整型)': '52002',
+        告警流水号: '30802395',
+        告警类型: '2 (设备告警)',
+        扩展定位信息: '区域=陕西国资云_互联网区, 定位=FSM',
+        描述: '设备 CloudBlockStorage-Pod-20-25-224-5_cn-sxgzy-1 上报 2 (设备告警)（告警流水号 30802395，源端级别 2 (重要)）',
+        源端告警级别: '2 (重要)',
+        源端确认状态: '0 (未确认)',
+        设备IP: 'CloudBlockStorage-Pod-20-25-224-5_cn-sxgzy-1',
+        设备名称: 'CloudBlockStorage-Pod-20-25-224-5_cn-sxgzy-1',
+        设备自报时间: '2026-12-10 05:59:10',
+        附加信息:
+          '云服务=CloudBlockStorage,服务=CloudBlockStorage,微服务=HC-FSM,上报节点管理ip=20.25.228.76,IP:网卡名(网卡降速:端口错包:端口故障:端口闪断:端口PCIe降速:端口丢包:PFC风暴:CRC错包:LACP丢包)=20.25.228.76-compute-AA:eth2(NA:NA:[YES:0]:NA:NA:NA:NA:NA:NA),所属集群=FCM01',
+      };
+
+      const rows = buildEventAnnotationRows(event27642Annotations);
+      expect(rows).toEqual([
+        { key: '设备IP', value: 'CloudBlockStorage-Pod-20-25-224-5_cn-sxgzy-1' },
+        { key: 'trap来源IP', value: '20.25.224.12' },
+        { key: '告警流水号', value: '30802395' },
+        { key: '云服务', value: 'CloudBlockStorage' },
+        { key: '服务', value: 'CloudBlockStorage' },
+        { key: '微服务', value: 'HC-FSM' },
+        { key: '上报节点管理ip', value: '20.25.228.76' },
+        { key: '节点标识(IP)', value: '20.25.228.76-compute-AA' },
+        { key: '网卡名', value: 'eth2' },
+        { key: '端口故障', value: '[YES:0]' },
+        {
+          key: '未触发检测项(NA)',
+          value: '网卡降速、端口错包、端口闪断、端口PCIe降速、端口丢包、PFC风暴、CRC错包、LACP丢包',
+        },
+        { key: '所属集群', value: 'FCM01' },
+        { key: '区域', value: '陕西国资云_互联网区' },
+        { key: '定位', value: 'FSM' },
+        { key: '告警类型', value: '2 (设备告警)' },
+        { key: '源端告警级别', value: '2 (重要)' },
+        { key: '源端确认状态', value: '0 (未确认)' },
+        { key: '设备自报时间', value: '2026-12-10 05:59:10' },
+        { key: 'Trap接收时间', value: '2026-12-10 13:59:24' },
+        { key: '告警ID(整型)', value: '52002' },
+        { key: 'Trap OID', value: '1.3.6.1.4.1.2011.2.15.2.4.3.3.0.1' },
+        { key: 'SNMP引擎ID', value: '80001370011419e00c' },
+        { key: 'SNMP版本', value: '3' },
+      ]);
+
+      // All-NA variant renders 检测子项状态 without dropping metric names
+      const allNaParsed = parseTrapKvPairs(
+        'IP:网卡名(网卡降速:端口错包)=20.25.228.76-compute-AA:eth2(NA:NA)',
+        { hasTopLevelDeviceIp: false },
+      );
+      expect(allNaParsed.pairs).toEqual([
+        { key: 'IP', value: '20.25.228.76-compute-AA' },
+        { key: '网卡名', value: 'eth2' },
+        { key: '检测子项状态', value: '全部无异常 (均为 NA：网卡降速、端口错包)' },
+      ]);
+
+      // CTYun KeySchema：ValueTuple compatibility
+      const ctyunTupleRows = parseCtyunContentRows(
+        'IP:网卡名(网卡降速:端口错包:端口故障)：20.25.228.76-compute-AA:eth2(NA:NA:[YES:0]) | 处理建议：排查光模块',
+        { 设备IP: '20.25.228.76' },
+      );
+      expect(ctyunTupleRows).toEqual([
+        { key: '节点标识(IP)', value: '20.25.228.76-compute-AA' },
+        { key: '网卡名', value: 'eth2' },
+        { key: '端口故障', value: '[YES:0]' },
+        { key: '未触发检测项(NA)', value: '网卡降速、端口错包' },
+        { key: '处理建议', value: '排查光模块' },
+      ]);
+    });
+
+    it('translates semicolon-delimited enum schema inside key parentheses for event 27577 without splitting inside parentheses', () => {
+      const parsed = parseTrapKvPairs(
+        '云服务=CloudBlockStorage,服务=CloudBlockStorage,微服务=HC-FSM,类型(0:其他类型; 1:hint类型; 2:pt hint类型; 3:链路亚健康类型)=1,所属集群=FCM01',
+      );
+      expect(parsed.hasKvStructure).toBe(true);
+      expect(parsed.pairs).toEqual([
+        { key: '云服务', value: 'CloudBlockStorage' },
+        { key: '服务', value: 'CloudBlockStorage' },
+        { key: '微服务', value: 'HC-FSM' },
+        { key: '类型', value: '1 (hint类型)' },
+        { key: '所属集群', value: 'FCM01' },
+      ]);
+
+      // Unmatched enum code preserves clean key and raw code
+      const unmatched = parseTrapKvPairs('类型(0:其他类型; 1:hint类型)=99');
+      expect(unmatched.pairs).toEqual([{ key: '类型', value: '99' }]);
+    });
+
+    it('formats multi-instance positional tuple list in event 27550 into concise title and readable multiline items without breaking on comma inside key parentheses', () => {
+      const raw27550 =
+        '云服务=CloudBlockStorage,服务=CloudBlockStorage,微服务=HC-FSM,上报节点管理ip=20.25.228.133...,上报OSD节点ID:存储IP(异常存储池ID:存储IP,异常类型)=65571:171.18.22.165(0:171.18.22.164),65569:171.18.22.165(0:171.18.22.164),65573:171.18.22.165(0:171.18.22.164)...,所属集群=FCM01';
+      const parsed = parseTrapKvPairs(raw27550);
+
+      expect(parsed.hasKvStructure).toBe(true);
+      expect(parsed.pairs).toEqual([
+        { key: '云服务', value: 'CloudBlockStorage' },
+        { key: '服务', value: 'CloudBlockStorage' },
+        { key: '微服务', value: 'HC-FSM' },
+        { key: '上报节点管理ip', value: '20.25.228.133...' },
+        {
+          key: '上报OSD节点ID / 存储IP 明细',
+          value: [
+            '[1] 上报OSD节点ID=65571，存储IP=171.18.22.165（异常存储池ID=0，存储IP=171.18.22.164）',
+            '[2] 上报OSD节点ID=65569，存储IP=171.18.22.165（异常存储池ID=0，存储IP=171.18.22.164）',
+            '[3] 上报OSD节点ID=65573，存储IP=171.18.22.165（异常存储池ID=0，存储IP=171.18.22.164） ...',
+          ].join('\n'),
+        },
+        { key: '所属集群', value: 'FCM01' },
+      ]);
+    });
+
+    it('splits trailing keyless free-text error message after IP field into 异常详情 with 100% zero character loss in event 27595', () => {
+      const raw27595 =
+        '云服务=APIG,服务=S-APIGW,微服务=APIGW-APIGMGR,告警源IP=20.25.224.28,check db connect failed at etcd runmode, ErrMsg: register db Ping `default`, driver: bad connection，请查看对应节点日志/opt/cloud/logs/apimgr/run/apimgr.log分析';
+      const parsed = parseTrapKvPairs(raw27595);
+
+      expect(parsed.hasKvStructure).toBe(true);
+      expect(parsed.pairs).toEqual([
+        { key: '云服务', value: 'APIG' },
+        { key: '服务', value: 'S-APIGW' },
+        { key: '微服务', value: 'APIGW-APIGMGR' },
+        { key: '告警源IP', value: '20.25.224.28' },
+        {
+          key: '异常详情',
+          value:
+            'check db connect failed at etcd runmode, ErrMsg: register db Ping `default`, driver: bad connection，请查看对应节点日志/opt/cloud/logs/apimgr/run/apimgr.log分析',
+        },
+      ]);
+    });
+
+    it('beautifies tight bracket semicolon metrics in event 27560, preserves embedded Python dict braces in event 27485, and filters "--" placeholders in event 27644', () => {
+      // Event 27560: [k1:v1;k2:v2;k3:v3] -> [k1:v1; k2:v2; k3:v3]
+      const raw27560 =
+        '门限值=平均每次io请求等待时间 > 500或平均每次读io请求等待时间 > 500或平均每次写io请求等待时间 > 500, 当前值=[平均每次io请求等待时间:0;平均每次写io请求等待时间:4005.01;平均每次读io请求等待时间:0.33], 阈值规则名称=[预置]KV-Pool Availability Monitor_1.0_平均每次io请求等待时间&平均每次读io请求等待时间&平均每次写io请求等待时间阈值规则';
+      const parsed27560 = parseTrapKvPairs(raw27560);
+      expect(parsed27560.pairs).toEqual([
+        {
+          key: '门限值',
+          value: '平均每次io请求等待时间 > 500或平均每次读io请求等待时间 > 500或平均每次写io请求等待时间 > 500',
+        },
+        {
+          key: '当前值',
+          value: '[平均每次io请求等待时间:0; 平均每次写io请求等待时间:4005.01; 平均每次读io请求等待时间:0.33]',
+        },
+        {
+          key: '阈值规则名称',
+          value:
+            '[预置]KV-Pool Availability Monitor_1.0_平均每次io请求等待时间&平均每次读io请求等待时间&平均每次写io请求等待时间阈值规则',
+        },
+      ]);
+
+      // Event 27485: embedded Python dict {'eth0': None, 'eth1': None} with commas inside value
+      const raw27485 =
+        "详细信息=bond: trunk0 slaves status is abnormal, logic_slaves:real_slaves is: {'eth0': None, 'eth1': None}, abnormal slave is:eth0, status is down., 主机名=DC1-D11-08U-AR2712K-ARMNode-15, 主机IP=20.25.228.69";
+      const parsed27485 = parseTrapKvPairs(raw27485);
+      expect(parsed27485.pairs).toEqual([
+        {
+          key: '详细信息',
+          value:
+            "bond: trunk0 slaves status is abnormal, logic_slaves:real_slaves is: {'eth0': None, 'eth1': None}, abnormal slave is:eth0, status is down.",
+        },
+        { key: '主机名', value: 'DC1-D11-08U-AR2712K-ARMNode-15' },
+        { key: '主机IP', value: '20.25.228.69' },
+      ]);
+
+      // Event 27644: filters `--` placeholders and deduplicates exact key-values across 附加信息 & 扩展定位信息
+      const event27644 = {
+        设备IP: '20.25.225.1',
+        告警流水号: '30802822',
+        附加信息:
+          'Fma的ip地址=20.25.225.1,机房=--,机架=--,U位=--,云服务=OBSV3,服务=OAM,微服务=OAM,Native告警源名称=OAM_20.25.225.1',
+        扩展定位信息: '云服务=OBSV3,服务=OAM,本端节点IP=20.25.225.1,对端节点IP=20.25.225.2',
+      };
+      expect(buildEventAnnotationRows(event27644)).toEqual([
+        { key: '设备IP', value: '20.25.225.1' },
+        { key: '告警流水号', value: '30802822' },
+        { key: 'Fma的ip地址', value: '20.25.225.1' },
+        { key: '云服务', value: 'OBSV3' },
+        { key: '服务', value: 'OAM' },
+        { key: '微服务', value: 'OAM' },
+        { key: 'Native告警源名称', value: 'OAM_20.25.225.1' },
+        { key: '本端节点IP', value: '20.25.225.1' },
+        { key: '对端节点IP', value: '20.25.225.2' },
+      ]);
+
+      // Events 27509 / 27589: values containing `=` or `==` inside threshold expressions are preserved intact
+      const raw27509 =
+        '门限值=bgp-broker bgp对等体协gr商状态监控 = 异常, 当前值=异常, bgp 对等体 ip=20.25.229.202';
+      expect(parseTrapKvPairs(raw27509).pairs).toEqual([
+        { key: '门限值', value: 'bgp-broker bgp对等体协gr商状态监控 = 异常' },
+        { key: '当前值', value: '异常' },
+        { key: 'bgp 对等体 ip', value: '20.25.229.202' },
+      ]);
+    });
+  });
 });

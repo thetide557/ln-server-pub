@@ -56,7 +56,7 @@
     }
     .desc-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       min-height: 26px;
       margin-bottom: 8px;
       &:last-of-type {
@@ -66,10 +66,14 @@
         display: flex;
         justify-content: flex-end;
         align-items: center;
-        padding-top: 0;
-        width: 120px;
+        flex-shrink: 0;
+        padding-top: 4px;
+        padding-right: 4px;
+        width: 156px;
         color: @colorGray4;
-        line-height: 1;
+        line-height: 1.4;
+        text-align: right;
+        word-break: break-word;
       }
       .desc-label-help {
         display: inline-flex;
@@ -101,9 +105,12 @@
       }
       .desc-content {
         flex: 1;
+        min-width: 0;
         display: flex;
         flex-flow: row wrap;
         align-items: center;
+        min-height: 26px;
+        line-height: 1.6;
         color: @colorGray1;
         .ant-row {
           flex: 1;
