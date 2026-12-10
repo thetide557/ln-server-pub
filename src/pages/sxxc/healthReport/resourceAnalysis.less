@@ -17,7 +17,8 @@
   border-radius: 8px;
 
   .filter-item {
-    min-width: 180px;
+    min-width: 156px;
+    flex: 0 1 172px;
 
     label {
       display: block;
@@ -63,9 +64,58 @@
 
   .export-actions {
     display: flex;
-    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-left: auto;
     padding-bottom: 0;
+
+    > .ant-btn,
+    .ant-badge > .ant-btn,
+    .manual-refresh-dropdown-btn > .ant-btn {
+      height: 34px;
+    }
+  }
+}
+
+.refresh-menu-item--highlight {
+  color: #d46b08 !important;
+  font-weight: 600;
+}
+
+/* 筛选栏下方常驻同步异常横幅（Human-in-the-Loop） */
+.sync-issue-alert-banner {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  align-items: center;
+
+  &.sync-issue-alert-banner--active {
+    background: #fff7e6;
+    border: 1px solid #ffd591;
+  }
+
+  &.sync-issue-alert-banner--acked {
+    background: #f4f7fb;
+    border: 1px solid #dbe5f2;
+  }
+
+  .sync-issue-banner-content {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    line-height: 1.55;
+  }
+
+  .sync-issue-banner-main {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #243752;
+  }
+
+  .sync-issue-banner-targets {
+    font-size: 12.5px;
+    color: #7c5823;
   }
 }
 
@@ -570,3 +620,191 @@
     min-height: 0;
   }
 }
+
+/* 多云资源同步状态与异常明细抽屉 */
+.sync-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #17375e;
+}
+
+.sync-drawer-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e7edf5;
+  border-radius: 8px;
+
+  .sync-vendor-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .sync-vendor-stat-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: #6b7a90;
+  }
+
+  .sync-vendor-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+
+    &.sync-vendor-dot--huawei {
+      background: #1668dc;
+    }
+
+    &.sync-vendor-dot--ctyun {
+      background: #13a8a8;
+    }
+  }
+
+  .sync-vendor-time {
+    font-size: 14px;
+    font-weight: 600;
+    color: #17375e;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sync-status-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+
+.sync-drawer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+
+.sync-target-cell {
+  line-height: 1.4;
+
+  .sync-target-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #17375e;
+    word-break: break-word;
+  }
+
+  .sync-target-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    color: #8a97a8;
+    word-break: break-all;
+  }
+}
+
+.sync-fallback-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+
+  &.sync-fallback-badge--resolved {
+    color: #18864b;
+    background: rgba(34, 179, 92, 0.1);
+  }
+
+  &.sync-fallback-badge--old {
+    color: #ad5b0c;
+    background: rgba(250, 140, 22, 0.12);
+  }
+}
+
+.sync-timeline-cell {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4f5f75;
+  font-variant-numeric: tabular-nums;
+
+  .sync-timeline-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sync-retry-pill {
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 11.5px;
+    color: #5c6b80;
+    background: #eef2f7;
+  }
+
+  .sync-timeline-row--resolved {
+    margin-top: 2px;
+    font-weight: 600;
+    color: #18864b;
+  }
+
+  .sync-timeline-row--acked {
+    display: block;
+    margin-top: 2px;
+    color: #52667a;
+  }
+
+  .sync-ack-note {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #7b8899;
+  }
+}
+
+.sync-error-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #4a5a70;
+  word-break: break-word;
+
+  .sync-error-code {
+    margin-right: 4px;
+    font-family: Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    color: #c4561a;
+  }
+}
+
+.sync-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+
+  .ant-btn-link {
+    height: auto;
+    padding: 1px 0;
+    line-height: 1.4;
+  }
+}
+
+.sync-action-muted {
+  color: #a0acb9;
+}
+
