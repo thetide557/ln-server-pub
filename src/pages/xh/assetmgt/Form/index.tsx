@@ -1,12 +1,38 @@
 // @ts-nocheck
 import './style.less';
 import React, { Fragment, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Button, Card, Checkbox, Col, Empty, Form, FormInstance, Input, message, Row, Select, Space, Spin, Tabs, DatePicker, Modal, InputNumber, Timeline, Tag } from 'antd';
+import { Alert, Button, Card, Checkbox, Col, Empty, Form, FormInstance, Input, message, Row, Select, Space, Spin, Tabs, DatePicker, Modal, InputNumber, Timeline, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
 import _, { forEach } from 'lodash';
 import moment from 'moment';
 import { CommonStateContext } from '@/App';
-import { insertXHAsset, getXhAsset, getAssetsIdents, getAssetstypes, updateXHAsset, addXHAssetExpansion, getMaintenanceInfoById, editMaintenanceInfo, addMaintenanceHistory, getMaintenanceHistory, getAssetShelfHistory } from '@/services/assets';
+import {
+  insertXHAsset,
+  getXhAsset,
+  getAssetsIdents,
+  getAssetstypes,
+  getAssetSnmpCatalog,
+  SnmpCatalog,
+  SnmpCatalogDeviceType,
+  updateXHAsset,
+  addXHAssetExpansion,
+  getMaintenanceInfoById,
+  editMaintenanceInfo,
+  addMaintenanceHistory,
+  getMaintenanceHistory,
+  getAssetShelfHistory,
+} from '@/services/assets';
+import SnmpCollectFields, {
+  SNMP_DEFAULT_AUTH_PROTOCOL,
+  SNMP_DEFAULT_PORT,
+  SNMP_DEFAULT_PRIV_PROTOCOL,
+  SNMP_DEFAULT_SEC_LEVEL,
+  SNMP_DEFAULT_VERSION,
+  SNMP_PASSWORD_FIELDS,
+  buildSnmpSubmitParams,
+  isLegacySwitchAsset,
+  isSnmpAssetDetail,
+} from './SnmpCollectFields';
 import { getDictDataListByType } from '@/services/system/dict';
 import { addDictDataBySingle } from '@/services/system/dictdata';
 
@@ -89,6 +115,240 @@ export default function () {
   const isNull = useRef(nextMaintenaceDateNull);
   const [showRootWarning, setShowRootWarning] = useState(false);
   const [fields_with_a_password_entered, setFields_with_a_password_entered] = useState<any>([]);
+  const [snmpCatalog, setSnmpCatalog] = useState<SnmpCatalog | null>(null);
+  const [snmpCatalogLoading, setSnmpCatalogLoading] = useState<boolean>(false);
+  const [isLegacySwitchMode, setIsLegacySwitchMode] = useState<boolean>(false);
+  const watchedSnmpVendor = Form.useWatch(['params', 'snmp_vendor'], form);
+  const watchedSnmpModel = Form.useWatch(['params', 'snmp_model'], form);
+
+  const loadSnmpCatalog = useCallback(async () => {
+    setSnmpCatalogLoading(true);
+    try {
+      const res = await getAssetSnmpCatalog();
+      if (res?.dat) {
+        setSnmpCatalog(res.dat);
+      }
+    } catch (error) {
+      message.warning('硬件 SNMP 目录加载失败，将暂退回基础表单');
+    } finally {
+      setSnmpCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSnmpCatalog();
+  }, [loadSnmpCatalog]);
+
+  const snmpTypeMap = useMemo(() => {
+    const mapByType = new Map<string, SnmpCatalogDeviceType>();
+    (snmpCatalog?.device_types || []).forEach((item) => {
+      if (item.asset_type) {
+        mapByType.set(item.asset_type, item);
+      }
+    });
+    return mapByType;
+  }, [snmpCatalog]);
+
+  const snmpDirTypeMap = useMemo(() => {
+    const mapByDir = new Map<string, SnmpCatalogDeviceType>();
+    (snmpCatalog?.device_types || []).forEach((item) => {
+      if (item.dir_key) {
+        mapByDir.set(item.dir_key, item);
+      }
+    });
+    return mapByDir;
+  }, [snmpCatalog]);
+
+  const matchedSnmpDeviceType = useMemo(() => {
+    if (currentType && snmpTypeMap.has(currentType)) {
+      return snmpTypeMap.get(currentType);
+    }
+    const existingDirType = assetData?.params?.snmp_dir_type;
+    if (existingDirType && snmpDirTypeMap.has(existingDirType)) {
+      return snmpDirTypeMap.get(existingDirType);
+    }
+    return undefined;
+  }, [assetData?.params?.snmp_dir_type, currentType, snmpDirTypeMap, snmpTypeMap]);
+
+  const isSnmpMode = useMemo(() => {
+    if (id && isLegacySwitchMode) {
+      return false;
+    }
+    if (!matchedSnmpDeviceType) {
+      return false;
+    }
+    if (!id) {
+      return true;
+    }
+    return isSnmpAssetDetail(assetData) || !isLegacySwitchMode;
+  }, [assetData, id, isLegacySwitchMode, matchedSnmpDeviceType]);
+
+  const matchedSnmpVendor = useMemo(() => {
+    if (!matchedSnmpDeviceType || !watchedSnmpVendor) {
+      return undefined;
+    }
+    return (matchedSnmpDeviceType.vendors || []).find((v) => v.vendor_key === watchedSnmpVendor);
+  }, [matchedSnmpDeviceType, watchedSnmpVendor]);
+
+  const matchedSnmpModel = useMemo(() => {
+    if (!matchedSnmpVendor || !watchedSnmpModel) {
+      return undefined;
+    }
+    return (matchedSnmpVendor.models || []).find((m) => m.model_key === watchedSnmpModel);
+  }, [matchedSnmpVendor, watchedSnmpModel]);
+
+  const snmpVendorSelectOptions = useMemo(() => {
+    return (matchedSnmpDeviceType?.vendors || []).map((v) => ({
+      value: v.vendor_key,
+      label: v.vendor_label,
+    }));
+  }, [matchedSnmpDeviceType]);
+
+  const snmpModelSelectOptions = useMemo(() => {
+    return (matchedSnmpVendor?.models || []).map((m) => ({
+      value: m.model_key,
+      label: m.mib_ready
+        ? `${m.model_label} (${m.oid_count} 项指标)`
+        : `${m.model_label}（待补充 MIB，仅建台账暂不下发）`,
+    }));
+  }, [matchedSnmpVendor]);
+
+  useEffect(() => {
+    if (!isSnmpMode || !matchedSnmpDeviceType) {
+      return;
+    }
+    const curParams = form.getFieldValue('params') || {};
+    const curManufacturers = form.getFieldValue('manufacturers');
+    const nextParams: Record<string, any> = { ...curParams };
+    let changed = false;
+
+    if (nextParams.snmp_dir_type !== matchedSnmpDeviceType.dir_key) {
+      nextParams.snmp_dir_type = matchedSnmpDeviceType.dir_key;
+      changed = true;
+    }
+    if (_.isNil(nextParams.snmp_port) || nextParams.snmp_port === '') {
+      nextParams.snmp_port = SNMP_DEFAULT_PORT;
+      changed = true;
+    }
+    if (!nextParams.snmp_version) {
+      nextParams.snmp_version = SNMP_DEFAULT_VERSION;
+      changed = true;
+    }
+    if (nextParams.snmp_version === 'v3') {
+      if (!nextParams.sec_level) {
+        nextParams.sec_level = SNMP_DEFAULT_SEC_LEVEL;
+        changed = true;
+      }
+      if (!nextParams.auth_protocol) {
+        nextParams.auth_protocol = SNMP_DEFAULT_AUTH_PROTOCOL;
+        changed = true;
+      }
+      if (!nextParams.priv_protocol) {
+        nextParams.priv_protocol = SNMP_DEFAULT_PRIV_PROTOCOL;
+        changed = true;
+      }
+    }
+
+    // 兜底同步：若仅存在顶层中文品牌名而无 snmp_vendor，反查补齐
+    let nextManufacturers = curManufacturers;
+    if (!nextParams.snmp_vendor && curManufacturers) {
+      const matchedByLabel = (matchedSnmpDeviceType.vendors || []).find(
+        (v) => v.vendor_label === curManufacturers || v.vendor_key === curManufacturers,
+      );
+      if (matchedByLabel) {
+        nextParams.snmp_vendor = matchedByLabel.vendor_key;
+        nextManufacturers = matchedByLabel.vendor_label;
+        changed = true;
+      }
+    } else if (nextParams.snmp_vendor && !curManufacturers) {
+      const matchedByKey = (matchedSnmpDeviceType.vendors || []).find(
+        (v) => v.vendor_key === nextParams.snmp_vendor,
+      );
+      if (matchedByKey) {
+        nextManufacturers = matchedByKey.vendor_label;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      const patch: Record<string, any> = { params: nextParams };
+      if (nextManufacturers !== curManufacturers) {
+        patch.manufacturers = nextManufacturers;
+      }
+      form.setFieldsValue(patch);
+    }
+  }, [form, isSnmpMode, matchedSnmpDeviceType]);
+
+  const handleAssetTypeChange = useCallback(
+    (nextType: string) => {
+      setCurrentType(nextType);
+      if (id) {
+        return;
+      }
+      const nextSnmpType = snmpTypeMap.get(nextType);
+      const curParams = form.getFieldValue('params') || {};
+      if (nextSnmpType) {
+        const nextParams: Record<string, any> = {
+          snmp_dir_type: nextSnmpType.dir_key,
+          snmp_vendor: undefined,
+          snmp_model: undefined,
+          snmp_port: _.isNil(curParams.snmp_port) || curParams.snmp_port === '' ? SNMP_DEFAULT_PORT : Number(curParams.snmp_port),
+          snmp_version: curParams.snmp_version || SNMP_DEFAULT_VERSION,
+          sec_level: curParams.sec_level || SNMP_DEFAULT_SEC_LEVEL,
+          auth_protocol: curParams.auth_protocol || SNMP_DEFAULT_AUTH_PROTOCOL,
+          priv_protocol: curParams.priv_protocol || SNMP_DEFAULT_PRIV_PROTOCOL,
+          context_name: curParams.context_name ?? '',
+          interval: curParams.interval,
+        };
+        form.setFieldsValue({
+          manufacturers: undefined,
+          params: nextParams,
+        });
+        setAssetData((prev) => ({
+          ...prev,
+          type: nextType,
+          manufacturers: undefined,
+          params: nextParams,
+        }));
+      } else if (curParams?.snmp_dir_type) {
+        form.setFieldsValue({
+          manufacturers: undefined,
+          params: {},
+        });
+        setAssetData((prev) => ({
+          ...prev,
+          type: nextType,
+          manufacturers: undefined,
+          params: {},
+        }));
+      }
+    },
+    [form, id, snmpTypeMap],
+  );
+
+  const handleSnmpVendorChange = useCallback(
+    (nextVendorKey?: string) => {
+      const vendor = (matchedSnmpDeviceType?.vendors || []).find((v) => v.vendor_key === nextVendorKey);
+      const curParams = form.getFieldValue('params') || {};
+      const nextParams = {
+        ...curParams,
+        snmp_dir_type: matchedSnmpDeviceType?.dir_key || curParams.snmp_dir_type,
+        snmp_vendor: nextVendorKey || undefined,
+        snmp_model: undefined,
+      };
+      const nextManufacturers = vendor?.vendor_label || undefined;
+      form.setFieldsValue({
+        manufacturers: nextManufacturers,
+        params: nextParams,
+      });
+      setAssetData((prev) => ({
+        ...prev,
+        manufacturers: nextManufacturers,
+        params: nextParams,
+      }));
+    },
+    [form, matchedSnmpDeviceType],
+  );
   const panelBaseProps: any = {
     size: 'small',
     bodyStyle: { padding: '24px 24px 8px 24px' },
@@ -392,11 +652,30 @@ export default function () {
         console.log("dat===", dat)
         const passwordFields = dat?.params?.fields_with_a_password_entered || [];
         const formData = _.cloneDeep(dat);
-        passwordFields.forEach((fieldName) => {
-          if (_.isNil(formData?.params?.[fieldName]) || formData.params[fieldName] === '') {
-            formData.params[fieldName] = PASSWORD_PLACEHOLDER_VALUE;
+        const legacySwitch = isLegacySwitchAsset(dat);
+        const snmpDetail = !legacySwitch && isSnmpAssetDetail(dat);
+        setIsLegacySwitchMode(legacySwitch);
+
+        if (snmpDetail) {
+          formData.params = formData.params || {};
+          if (!_.isNil(formData.params.snmp_port) && formData.params.snmp_port !== '') {
+            const parsedPort = Number(formData.params.snmp_port);
+            if (!Number.isNaN(parsedPort)) {
+              formData.params.snmp_port = parsedPort;
+            }
           }
-        });
+          SNMP_PASSWORD_FIELDS.forEach((fieldName) => {
+            if (formData.params[fieldName] === PASSWORD_PLACEHOLDER_VALUE) {
+              formData.params[fieldName] = '';
+            }
+          });
+        } else {
+          passwordFields.forEach((fieldName) => {
+            if (_.isNil(formData?.params?.[fieldName]) || formData.params[fieldName] === '') {
+              formData.params[fieldName] = PASSWORD_PLACEHOLDER_VALUE;
+            }
+          });
+        }
         setFields_with_a_password_entered(passwordFields)
         setAssetData(formData);
         form.resetFields();
@@ -459,7 +738,7 @@ export default function () {
         label: `[${v.type}]-[${v.ip}]-${v.ident}`,
         type: v.type
       })).sort((a, b) => localeCompare(a.label, b.label))
-        .filter(item => item.type.includes('服务器') || item.type.includes('虚拟'));
+        .filter(item => (item.type.includes('服务器') || item.type.includes('虚拟')) && item.type !== '服务器(SNMP)');
 
       setAssetOptions(options);
       setAssetList(res.dat?.list.reduce((acc, v) => ({ ...acc, [v.id]: v }), {}));
@@ -501,6 +780,22 @@ export default function () {
     if (submitData.is_shelf === true) {
       submitData.shelf_reason = ''
     }
+
+    if (isSnmpMode && matchedSnmpDeviceType) {
+      const mergedParams = {
+        ...(assetData?.params || {}),
+        ...(form.getFieldsValue(true)?.params || {}),
+        ...((values as any)?.params || {}),
+      };
+      submitData.plugin = 'snmp';
+      submitData.manufacturers = matchedSnmpVendor?.vendor_label || submitData.manufacturers || '';
+      submitData.params = buildSnmpSubmitParams(
+        mergedParams,
+        matchedSnmpDeviceType,
+        matchedSnmpVendor,
+        PASSWORD_PLACEHOLDER_VALUE,
+      );
+    }
     console.log("submitForm111", submitData, assetOptions)
 
     if (editType !== 'edit') {
@@ -508,11 +803,13 @@ export default function () {
       message.success('添加成功');
       backToAssetList();
     } else {
-      const keys = Object.keys(map)
-      submitData.params = submitData.params || {};
-      keys.forEach(key => {
-        submitData.params[key] = map[key]
-      })
+      if (!isSnmpMode) {
+        const keys = Object.keys(map)
+        submitData.params = submitData.params || {};
+        keys.forEach(key => {
+          submitData.params[key] = map[key]
+        })
+      }
       delete submitData['tags']; // 更新信息不包括tag，格式不符
       submitData.id = _.toNumber(id);
       await updateXHAsset(submitData);
@@ -950,12 +1247,12 @@ export default function () {
                   <Form.Item label='类型' name='type' rules={[{ required: true }]}>
                     <Select
                       style={{ width: '100%' }}
+                      showSearch
+                      optionFilterProp='label'
                       options={assetTypes}
                       placeholder='请选择资产类型'
                       disabled={id != null}
-                      onChange={(val) => {
-                        setCurrentType(val);
-                      }}
+                      onChange={handleAssetTypeChange}
                     />
                   </Form.Item>
                 </Col>
@@ -1003,26 +1300,82 @@ export default function () {
                   </Form.Item>
                 </Col>
                 <Col span={12}>
-                  <Form.Item label='厂商' name='manufacturers' rules={[{ required: false }]}>
-                    <Select
-                      style={{ width: '100%' }}
-                      allowClear
-                      showSearch
-                      filterOption
-                      optionFilterProp={"label"}
-                      onSearch={(value) => {
-                        debouncedSetManufacturerSearch(value);
-                      }}
-                      onBlur={() => {
-                        debouncedSetManufacturerSearch.cancel();
-                        setManufacturerSearch('');
-                      }}
-                      notFoundContent={manufacturerNotFoundContent}
-                      options={manufacturerOptions}
-                      placeholder='请选择厂商'
-                    />
-                  </Form.Item>
+                  {isSnmpMode ? (
+                    <>
+                      <Form.Item hidden name={['params', 'snmp_dir_type']}>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item hidden name='manufacturers'>
+                        <Input />
+                      </Form.Item>
+                      <Form.Item
+                        label='厂商'
+                        name={['params', 'snmp_vendor']}
+                        rules={[{ required: true, message: '请选择厂商 / 品牌' }]}
+                      >
+                        <Select
+                          style={{ width: '100%' }}
+                          allowClear
+                          showSearch
+                          loading={snmpCatalogLoading}
+                          optionFilterProp='label'
+                          options={snmpVendorSelectOptions}
+                          placeholder='请选择厂商 / 品牌'
+                          onChange={handleSnmpVendorChange}
+                        />
+                      </Form.Item>
+                    </>
+                  ) : (
+                    <Form.Item label='厂商' name='manufacturers' rules={[{ required: false }]}>
+                      <Select
+                        style={{ width: '100%' }}
+                        allowClear
+                        showSearch
+                        filterOption
+                        optionFilterProp={"label"}
+                        onSearch={(value) => {
+                          debouncedSetManufacturerSearch(value);
+                        }}
+                        onBlur={() => {
+                          debouncedSetManufacturerSearch.cancel();
+                          setManufacturerSearch('');
+                        }}
+                        notFoundContent={manufacturerNotFoundContent}
+                        options={manufacturerOptions}
+                        placeholder='请选择厂商'
+                      />
+                    </Form.Item>
+                  )}
                 </Col>
+                {isSnmpMode && (
+                  <Col span={12}>
+                    <Form.Item
+                      label='设备型号'
+                      name={['params', 'snmp_model']}
+                      rules={[{ required: true, message: '请选择设备型号' }]}
+                    >
+                      <Select
+                        style={{ width: '100%' }}
+                        allowClear
+                        showSearch
+                        optionFilterProp='label'
+                        disabled={mode === 'view' || !watchedSnmpVendor}
+                        options={snmpModelSelectOptions}
+                        placeholder={watchedSnmpVendor ? '请选择设备型号' : '请先选择厂商 / 品牌'}
+                      />
+                    </Form.Item>
+                  </Col>
+                )}
+                {isSnmpMode && matchedSnmpModel && !matchedSnmpModel.mib_ready && (
+                  <Col span={24} style={{ marginBottom: 16 }}>
+                    <Alert
+                      type='warning'
+                      showIcon
+                      message='该设备型号待补充 MIB，保存后仅登记资产台账、暂不下发采集配置'
+                      description='待运维补充对应 MIB 模板后可重新保存启用 SNMP 采集；当前可直接保存台账（凭据选填）或提前录入凭据留存。'
+                    />
+                  </Col>
+                )}
                 <Col span={12}>
                   <Form.Item label='IP地址' name='ip' rules={[{ required: true }, { validator: validateIP }]}>
                     <Input placeholder='请输入IP地址' disabled={currentType === "物理服务器" || currentType === "虚拟服务器"} />
@@ -1127,26 +1480,38 @@ export default function () {
 
               </Row>
             </Card>
-            {params.length > 0 && (
-              <Card {...panelBaseProps} title={'扩展属性'} className='card_base'>
-                <Row gutter={10}>
-                  {params.map((v) => {
-                    return (
-                      <Col span={12} key={`col-${v.name}`}>
-                        <Form.Item
-                          label={v.label}
-                          name={['params', v.name]}
-                          key={`formitem=${v.name}`}
-                          valuePropName={v.type === 'checkbox' ? 'checked' : 'value'}
-                          rules={[{ required: v.required === 'true' ? true : false }]}
-                        >
-                          {renderFormItem(v)}
-                        </Form.Item>
-                      </Col>
-                    );
-                  })}
-                </Row>
-              </Card>
+            {isSnmpMode ? (
+              <SnmpCollectFields
+                form={form}
+                catalog={snmpCatalog}
+                isEdit={Boolean(id)}
+                isView={mode === 'view'}
+                storedPasswordFields={fields_with_a_password_entered}
+                selectedModel={matchedSnmpModel}
+                panelBaseProps={panelBaseProps}
+              />
+            ) : (
+              params.length > 0 && (
+                <Card {...panelBaseProps} title={'扩展属性'} className='card_base'>
+                  <Row gutter={10}>
+                    {params.map((v) => {
+                      return (
+                        <Col span={12} key={`col-${v.name}`}>
+                          <Form.Item
+                            label={v.label}
+                            name={['params', v.name]}
+                            key={`formitem=${v.name}`}
+                            valuePropName={v.type === 'checkbox' ? 'checked' : 'value'}
+                            rules={[{ required: v.required === 'true' ? true : false }]}
+                          >
+                            {renderFormItem(v)}
+                          </Form.Item>
+                        </Col>
+                      );
+                    })}
+                  </Row>
+                </Card>
+              )
             )}
           </div>
         )}

@@ -438,3 +438,41 @@ export const batchShelfXhAssets = function (data: any) {
     data,
   });
 };
+
+export interface SnmpCatalogModel {
+  model_key: string;
+  model_label: string;
+  mib_ready: boolean;
+  oid_count: number;
+}
+
+export interface SnmpCatalogVendor {
+  vendor_key: string;
+  vendor_label: string;
+  models: SnmpCatalogModel[];
+}
+
+export interface SnmpCatalogDeviceType {
+  dir_key: string;
+  asset_type: string;
+  label: string;
+  vendors: SnmpCatalogVendor[];
+}
+
+export interface SnmpCatalog {
+  device_types: SnmpCatalogDeviceType[];
+  versions: string[];
+  v3_sec_levels: string[];
+  v3_auth_protocols: string[];
+  v3_priv_protocols: string[];
+}
+
+// 获取硬件 SNMP 四级联动目录元数据
+export const getAssetSnmpCatalog = function (): Promise<{
+  dat?: SnmpCatalog;
+  err?: string;
+}> {
+  return request("/api/n9e/assets/snmp-catalog", {
+    method: RequestMethod.Get,
+  });
+};
