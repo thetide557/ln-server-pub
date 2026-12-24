@@ -1,7 +1,6 @@
 import request from '@/utils/request';
 import { RequestMethod } from '@/store/common';
 import _ from 'lodash';
-import { aesEncrypt, CIPHER_PREFIX } from '@/utils/aes';
 
 interface IItem {
   id: number;
@@ -42,10 +41,6 @@ export const submitRequest = (body) => {
     url = ' /api/n9e-plus/datasource/upsert';
   }
   const nextBody = _.cloneDeep(body);
-  const pwd = _.get(nextBody, ['auth', 'basic_auth_password']);
-  if (_.isString(pwd) && pwd && !pwd.startsWith(CIPHER_PREFIX)) {
-    _.set(nextBody, ['auth', 'basic_auth_password'], aesEncrypt(pwd));
-  }
   return request(url, {
     method: RequestMethod.Post,
     data: nextBody,

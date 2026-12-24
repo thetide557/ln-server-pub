@@ -129,9 +129,9 @@ describe('样板 A：ElasticSearch 数据源表单提交', () => {
     expect(body.http.timeout).toBe(10000);
     expect(body.http.headers).toEqual({});
     expect(body.auth.basic_auth_user).toBe('elastic');
-    // 密码由 src/pages/datasource/services.ts 的 aesEncrypt 加密后再发
+    // Batch 3 Write-Only 契约：废除前端静态密钥 {{cipher}} 加密，HTTPS 直传由服务端信封加密落库
     expect(typeof body.auth.basic_auth_password).toBe('string');
-    expect(body.auth.basic_auth_password.startsWith('{{cipher}}')).toBe(true);
+    expect(body.auth.basic_auth_password.startsWith('{{cipher}}')).toBe(false);
     expect(body.settings).toEqual({ version: '7.10.2', max_shard: 5, min_interval: 10, enable_write: true });
     // N36 批 C（接 N33 README 第四节第 4 条）：N33 批 A-2 把写死的 is_test 换成了 force_save
     //（后端只认 force_save，`models/datasource.go:50` json tag；is_test 后端零命中、一直没人读）。

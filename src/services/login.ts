@@ -17,30 +17,33 @@
 import request from "@/utils/request";
 import { RequestMethod } from "@/store/common";
 import Cookies from 'js-cookie';
+import { encryptTransitPassword } from "@/utils/transitCrypto";
 
 // 登录
-export const authLogin = function (
+export const authLogin = async function (
   username: string,
   password: string,
   captchaid?: string,
   verifyvalue?: string
 ) {
+  const encryptedPassword = await encryptTransitPassword(password);
   return request(`/api/n9e/auth/login`, {
     method: RequestMethod.Post,
-    data: { username, password, captchaid, verifyvalue },
+    data: { username, password: encryptedPassword, captchaid, verifyvalue },
   });
 };
 
 // ldap登录
-export const authLoginLdap = function (
+export const authLoginLdap = async function (
   username: string,
   password: string,
   captchaid?: string,
   verifyvalue?: string
 ) {
+  const encryptedPassword = await encryptTransitPassword(password);
   return request(`/api/n9e/auth/login/ldap`, {
     method: RequestMethod.Post,
-    data: { username, password, captchaid, verifyvalue },
+    data: { username, password: encryptedPassword, captchaid, verifyvalue },
   });
 };
 
@@ -79,10 +82,14 @@ export const UpdateAccessToken = function () {
 };
 
 // 更改密码
-export const UpdatePwd = function (oldpass: string, newpass: string) {
+export const UpdatePwd = async function (oldpass: string, newpass: string) {
+  const [encOldpass, encNewpass] = await Promise.all([
+    encryptTransitPassword(oldpass),
+    encryptTransitPassword(newpass),
+  ]);
   return request(`/api/n9e/self/password`, {
     method: RequestMethod.Put,
-    data: { oldpass, newpass },
+    data: { oldpass: encOldpass, newpass: encNewpass },
   });
 };
 
@@ -170,6 +177,13 @@ export const authCallbackOAuth = function (params) {
 export const getSsoConfig = function () {
   return request("/api/n9e/auth/sso-config", {
     method: RequestMethod.Get,
+  });
+};
+
+export const getCryptoConfig = function () {
+  return request("/api/n9e/auth/crypto-config", {
+    method: RequestMethod.Get,
+    silence: true,
   });
 };
 

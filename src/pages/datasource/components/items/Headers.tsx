@@ -2,9 +2,12 @@ import React from 'react';
 import { Form, Space, Input, Button, Row, Col } from 'antd';
 import { DeleteOutlined, MinusCircleOutlined, PlusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import { DatasourceClearSecretButton, useDatasourceWriteOnly } from '@/pages/datasource/writeOnlyContext';
 
 export default function Headers() {
   const { t } = useTranslation('datasourceManage');
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
   return (
     <div>
       <Form.List name={['http', 'headers']}>
@@ -21,8 +24,38 @@ export default function Headers() {
                   </Form.Item>
                 </Col>
                 <Col flex={1}>
-                  <Form.Item label='Value' name={[name, 'value']}>
-                    <Input placeholder='Header Value' />
+                  <Form.Item noStyle shouldUpdate>
+                    {({ getFieldValue }) => {
+                      const headerKey = getFieldValue(['http', 'headers', name, 'key']);
+                      const dotPath = headerKey ? `http.headers.${headerKey}` : '';
+                      const isConfigured = Boolean(dotPath && isPathConfigured([dotPath, `settings.influxdb.headers.${headerKey}`]));
+                      const isCleared = Boolean(dotPath && isPathCleared(dotPath));
+                      return (
+                        <Form.Item
+                          label={
+                            <span>
+                              Value
+                              {dotPath ? (
+                                <DatasourceClearSecretButton
+                                  dotPath={dotPath}
+                                  candidatePaths={[dotPath, `settings.influxdb.headers.${headerKey}`]}
+                                  fieldNamePath={['http', 'headers', name, 'value']}
+                                />
+                              ) : null}
+                            </span>
+                          }
+                          name={[name, 'value']}
+                        >
+                          <Input
+                            placeholder={getWriteOnlyPlaceholder({
+                              isConfigured,
+                              isCleared,
+                              defaultPlaceholder: 'Header Value',
+                            })}
+                          />
+                        </Form.Item>
+                      );
+                    }}
                   </Form.Item>
                 </Col>
                 <Col>

@@ -8,6 +8,12 @@ import Name from '@/pages/datasource/components/items/Name';
 import Footer from '@/pages/datasource/components/items/Footer';
 import Cluster from '@/pages/datasource/components/items/Cluster';
 import Description from '@/pages/datasource/components/items/Description';
+import { getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import {
+  DatasourceClearSecretButton,
+  DatasourceEndpointChangeAlert,
+  useDatasourceWriteOnly,
+} from '@/pages/datasource/writeOnlyContext';
 
 export default function FormCpt({ action, data, onFinish, submitLoading }: any) {
   const { t } = useTranslation('datasourceManage');
@@ -15,6 +21,10 @@ export default function FormCpt({ action, data, onFinish, submitLoading }: any) 
   const clusterRef = useRef<any>();
   const names = ['settings'];
   const type = 'ck';
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
+  const ckPwdDotPath = 'settings.ck.password';
+  const ckPwdConfigured = isPathConfigured(ckPwdDotPath);
+  const ckPwdCleared = isPathCleared(ckPwdDotPath);
 
   const [advancedVisible, setAdvancedVisible] = useState(false);
 
@@ -114,6 +124,14 @@ export default function FormCpt({ action, data, onFinish, submitLoading }: any) 
         </Form.List>
 
         <div className='page-title'>{t('auth.name')}</div>
+        <DatasourceEndpointChangeAlert
+          endpointPaths={[
+            ['settings', 'ck.nodes'],
+            ['settings', 'ck.protocol'],
+          ]}
+          secretFieldPath={[...names, `${type}.password`]}
+          candidateSecretPaths={ckPwdDotPath}
+        />
         <Row gutter={16} align='middle' justify='start'>
           <Col>
             <Form.Item label={t('form.secure_connection')} name={[...names, `${type}.secure_connection`]} valuePropName='checked' initialValue={false}>
@@ -137,8 +155,26 @@ export default function FormCpt({ action, data, onFinish, submitLoading }: any) 
             </Form.Item>
           </Col>
           <Col flex={1}>
-            <Form.Item label={t('form.password')} name={[...names, `${type}.password`]}>
-              <Input.Password autoComplete='new-password' className='w-full' />
+            <Form.Item
+              label={
+                <span>
+                  {t('form.password')}
+                  <DatasourceClearSecretButton
+                    dotPath={ckPwdDotPath}
+                    fieldNamePath={[...names, `${type}.password`]}
+                  />
+                </span>
+              }
+              name={[...names, `${type}.password`]}
+            >
+              <Input.Password
+                autoComplete='new-password'
+                className='w-full'
+                placeholder={getWriteOnlyPlaceholder({
+                  isConfigured: ckPwdConfigured,
+                  isCleared: ckPwdCleared,
+                })}
+              />
             </Form.Item>
           </Col>
         </Row>

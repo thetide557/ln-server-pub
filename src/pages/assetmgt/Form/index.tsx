@@ -2,6 +2,7 @@ import './style.less';
 import React, { useContext, useEffect, useState } from 'react';
 
 import { Button, Card, Col, Form, Input, message, Modal, Row, Select, Space } from 'antd';
+import { WRITE_ONLY_PLACEHOLDER, isSecretConfigured } from '@/utils/writeOnlySecret';
 import { useTranslation } from 'react-i18next';
 
 import { CommonStateContext } from '@/App';
@@ -108,8 +109,12 @@ export default function (props: { initialValues: object; initParams: object; mod
         ></Select>
       );
     }
-    if (v.password) {
-      return <Input.Password placeholder={`填写${v.label}`} />;
+    if (v.password || v.name === 'ext_password') {
+      const hasStored =
+        props.mode === 'edit' &&
+        (isSecretConfigured(props.initialValues, [v.name, `params.${v.name}`]) ||
+          Boolean((props.initParams as any)?.fields_with_a_password_entered?.includes?.(v.name)));
+      return <Input.Password placeholder={hasStored ? WRITE_ONLY_PLACEHOLDER : `填写${v.label}`} />;
     }
     return <Input placeholder={`填写${v.label}`} />;
   };
