@@ -9,7 +9,8 @@ import BreadCrumb from '@/components/BreadCrumb';
 import { getDataSourceDetailById, submitRequest } from './services';
 import Form from './Datasources/Form';
 import './index.less';
-import { aesDecrypt, CIPHER_PREFIX } from '@/utils/aes';
+import { buildClearSecrets } from '@/utils/writeOnlySecret';
+import { DatasourceWriteOnlyProvider } from './writeOnlyContext';
 
 // ---- N33 批 A-2：两个保存按钮（「测试连通性并保存」/「不测试连通性直接保存」）。
 // 照 fe v9.1.0 src/pages/datasource/Form.tsx:19-23——按钮在 components/items/Footer.tsx 里，
@@ -47,7 +48,17 @@ export default function FormCpt() {
   const [data, setData] = useState<any>();
   const [formRenderKey, setFormRenderKey] = useState(0);
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [clearSecretsMap, setClearSecretsMap] = useState<Record<string, boolean>>({});
   const [saveMode] = useGlobalState('saveMode');
+  const handleToggleClearSecret = (dotPath: string, force?: boolean) => {
+    setClearSecretsMap((prev) => {
+      const nextVal = typeof force === 'boolean' ? force : !prev[dotPath];
+      return {
+        ...prev,
+        [dotPath]: nextVal,
+      };
+    });
+  };
   const onFinish = async (values: any) => {
     setSubmitLoading(true);
     // 转换 http.headers 格式
@@ -95,8 +106,10 @@ export default function FormCpt() {
         ),
       );
     }
+    const clearSecrets = action === 'edit' ? buildClearSecrets(clearSecretsMap, values) : [];
     return submitRequest({
       ...values,
+      ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
       plugin_type: type,
       id: data?.id,
       is_enable: data ? undefined : true,
@@ -156,11 +169,8 @@ export default function FormCpt() {
             _.map(_.get(res, ['settings', `${resSettingsPrefix}.headers`]), (value, key) => ({ key, value })) || [],
           );
         }
-        const pwd = _.get(res, ['auth', 'basic_auth_password']);
-        if (_.isString(pwd) && pwd && pwd.startsWith(CIPHER_PREFIX)) {
-          _.set(res, ['auth', 'basic_auth_password'], aesDecrypt(pwd));
-        }
         if (cancelled) return;
+        setClearSecretsMap({});
         setData(res);
         setType(res.plugin_type);
         setFormRenderKey((k) => k + 1);
@@ -194,39 +204,46 @@ export default function FormCpt() {
         {action === 'edit' && data === undefined ? (
           <Spin spinning={true} />
         ) : (
-          <Form
-            key={formRenderKey}
-            // ---- 第六步 L1：九张新表单的卡片标题是 t(`${action}_title`)，需要这个 prop；
-            // 照 fe v9.1.0 src/pages/datasource/Form.tsx:147。pub 原有的三张表单不读它，没有行为变化。
-            action={action}
-            data={data}
-            onFinish={(values, clusterInstance) => {
-              if (
-                (type === 'prometheus' && !values.cluster_name) ||
-                (type === 'elasticsearch' && !values.cluster_name) ||
-                (type === 'influxdb' && !values.cluster_name) ||
-                (type === 'ck' && !values.cluster_name) ||
-                (type === 'aliyun-sls' && !values.cluster_name)
-              ) {
-                Modal.confirm({
-                  title: t('form.cluster_confirm'),
-                  okText: t('form.cluster_confirm_ok'),
-                  cancelText: t('form.cluster_confirm_cancel'),
-                  onOk: () => {
-                    onFinish(values);
-                  },
-                  onCancel: () => {
-                    if (clusterInstance && clusterInstance.focus) {
-                      clusterInstance.focus();
-                    }
-                  },
-                });
-              } else {
-                onFinish(values);
-              }
-            }}
-            submitLoading={submitLoading}
-          />
+          <DatasourceWriteOnlyProvider
+            isEdit={action === 'edit'}
+            rawData={data}
+            clearSecretsMap={clearSecretsMap}
+            onToggleClearSecret={handleToggleClearSecret}
+          >
+            <Form
+              key={formRenderKey}
+              // ---- 第六步 L1：九张新表单的卡片标题是 t(`${action}_title`)，需要这个 prop；
+              // 照 fe v9.1.0 src/pages/datasource/Form.tsx:147。pub 原有的三张表单不读它，没有行为变化。
+              action={action}
+              data={data}
+              onFinish={(values, clusterInstance) => {
+                if (
+                  (type === 'prometheus' && !values.cluster_name) ||
+                  (type === 'elasticsearch' && !values.cluster_name) ||
+                  (type === 'influxdb' && !values.cluster_name) ||
+                  (type === 'ck' && !values.cluster_name) ||
+                  (type === 'aliyun-sls' && !values.cluster_name)
+                ) {
+                  Modal.confirm({
+                    title: t('form.cluster_confirm'),
+                    okText: t('form.cluster_confirm_ok'),
+                    cancelText: t('form.cluster_confirm_cancel'),
+                    onOk: () => {
+                      onFinish(values);
+                    },
+                    onCancel: () => {
+                      if (clusterInstance && clusterInstance.focus) {
+                        clusterInstance.focus();
+                      }
+                    },
+                  });
+                } else {
+                  onFinish(values);
+                }
+              }}
+              submitLoading={submitLoading}
+            />
+          </DatasourceWriteOnlyProvider>
         )}
       </div>
     </PageLayout>

@@ -73,7 +73,9 @@ export default function index() {
             localStorage.removeItem("CAS_state");
             // 获取deepseek的toekn
             getDeepseektoken().then(res => {
-              localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+              if (res?.dat?.deepseek_token) {
+                localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+              }
             })
           } else {
             console.log(res.dat);
