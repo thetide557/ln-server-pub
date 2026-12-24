@@ -7,6 +7,12 @@ import { useTranslation } from 'react-i18next';
 
 import { NAME_SPACE } from '../../constants';
 import { mysqlLikePlaceholder } from '../config';
+import { buildWriteOnlyPasswordRules, getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import {
+  DatasourceClearSecretButton,
+  DatasourceEndpointChangeAlert,
+  useDatasourceWriteOnly,
+} from '@/pages/datasource/writeOnlyContext';
 
 interface IProps {
   form: FormInstance;
@@ -22,10 +28,26 @@ export default function Shard(props: IProps) {
   const namePrefix = ['settings', `${type}.shards`];
   const { key, name, ...restField } = field;
   const [advancedVisible, setAdvancedVisible] = React.useState(false);
+  const { rawData, isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
+  const initialShardCount = Array.isArray(rawData?.settings?.[`${type}.shards`])
+    ? rawData.settings[`${type}.shards`].length
+    : 0;
+  const shardSecretDotPath = `settings.${type}.shards.${name}.${type}.password`;
+  const shardCandidates =
+    name < initialShardCount
+      ? [shardSecretDotPath, `settings.${type}.shards[*].${type}.password`]
+      : [shardSecretDotPath];
+  const isConfigured = name < initialShardCount && isPathConfigured(shardCandidates);
+  const isCleared = isPathCleared(shardSecretDotPath);
 
   return (
     <div key={key} className='n9e-datasource-form-mysql-shard'>
       <div>
+        <DatasourceEndpointChangeAlert
+          endpointPaths={[['settings', `${type}.shards`, name, `${type}.addr`]]}
+          secretFieldPath={['settings', `${type}.shards`, name, `${type}.password`]}
+          candidateSecretPaths={shardCandidates}
+        />
         <Form.Item
           label={t('datasource.shards.addr')}
           {...restField}
@@ -67,17 +89,32 @@ export default function Shard(props: IProps) {
           </Col>
           <Col span={12}>
             <Form.Item
-              label={t('datasource.shards.password')}
+              label={
+                <span>
+                  {t('datasource.shards.password')}
+                  {isConfigured ? (
+                    <DatasourceClearSecretButton
+                      dotPath={shardSecretDotPath}
+                      candidatePaths={shardCandidates}
+                      fieldNamePath={[...namePrefix, name, `${type}.password`]}
+                    />
+                  ) : null}
+                </span>
+              }
               {...restField}
               name={[name, `${type}.password`]}
-              rules={[
-                {
-                  required: true,
-                },
-              ]}
+              rules={buildWriteOnlyPasswordRules({
+                required: true,
+                isConfigured,
+                isCleared,
+              })}
             >
               <Input.Password
-                placeholder={t('datasource.shards.password')}
+                placeholder={getWriteOnlyPlaceholder({
+                  isConfigured,
+                  isCleared,
+                  defaultPlaceholder: t('datasource.shards.password'),
+                })}
                 onChange={(e) => {
                   form.setFields([
                     {

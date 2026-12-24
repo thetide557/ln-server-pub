@@ -2,6 +2,8 @@ import React from 'react';
 import { Form, Input, Row, Col } from 'antd';
 import { MinusCircleOutlined, PlusCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import { DatasourceClearSecretButton, useDatasourceWriteOnly } from '@/pages/datasource/writeOnlyContext';
 
 interface Props {
   cate: string;
@@ -10,6 +12,7 @@ interface Props {
 export default function Headers(props: Props) {
   const { t } = useTranslation('datasourceManage');
   const { cate } = props;
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
 
   return (
     <div>
@@ -27,8 +30,40 @@ export default function Headers(props: Props) {
                   </Form.Item>
                 </Col>
                 <Col flex={1}>
-                  <Form.Item label='Value' name={[name, 'value']}>
-                    <Input placeholder='Header Value' />
+                  <Form.Item noStyle shouldUpdate>
+                    {({ getFieldValue }) => {
+                      const headerKey = getFieldValue(['settings', `${cate}.headers`, name, 'key']);
+                      const dotPath = headerKey ? `settings.${cate}.headers.${headerKey}` : '';
+                      const isConfigured = Boolean(
+                        dotPath && isPathConfigured([dotPath, `http.headers.${headerKey}`]),
+                      );
+                      const isCleared = Boolean(dotPath && isPathCleared(dotPath));
+                      return (
+                        <Form.Item
+                          label={
+                            <span>
+                              Value
+                              {dotPath ? (
+                                <DatasourceClearSecretButton
+                                  dotPath={dotPath}
+                                  candidatePaths={[dotPath, `http.headers.${headerKey}`]}
+                                  fieldNamePath={['settings', `${cate}.headers`, name, 'value']}
+                                />
+                              ) : null}
+                            </span>
+                          }
+                          name={[name, 'value']}
+                        >
+                          <Input
+                            placeholder={getWriteOnlyPlaceholder({
+                              isConfigured,
+                              isCleared,
+                              defaultPlaceholder: 'Header Value',
+                            })}
+                          />
+                        </Form.Item>
+                      );
+                    }}
                   </Form.Item>
                 </Col>
                 <Col>

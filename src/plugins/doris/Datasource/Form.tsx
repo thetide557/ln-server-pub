@@ -8,6 +8,12 @@ import Name from '@/pages/datasource/components/items/Name';
 import Description from '@/pages/datasource/components/items/Description';
 import Footer from '@/pages/datasource/components/items/Footer';
 import Cluster from '@/pages/datasource/components/items/Cluster';
+import { getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import {
+  DatasourceClearSecretButton,
+  DatasourceEndpointChangeAlert,
+  useDatasourceWriteOnly,
+} from '@/pages/datasource/writeOnlyContext';
 
 interface Props {
   action: string; // 'add' | 'edit';
@@ -24,6 +30,10 @@ export default function Doris(props: Props) {
   const type = 'doris';
   const prefixName = ['settings'];
   const [advancedVisible, setAdvancedVisible] = React.useState(false);
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
+  const dorisPwdDotPath = 'settings.doris.password';
+  const dorisPwdConfigured = isPathConfigured(dorisPwdDotPath);
+  const dorisPwdCleared = isPathCleared(dorisPwdDotPath);
 
   return (
     <Form form={form} layout='vertical' onFinish={onFinish} initialValues={data} className='settings-source-form'>
@@ -165,6 +175,11 @@ export default function Doris(props: Props) {
           </div>
         </div>
         <div className='page-title'>{t('form.auth')}</div>
+        <DatasourceEndpointChangeAlert
+          endpointPaths={[['settings', 'doris.addr']]}
+          secretFieldPath={['settings', 'doris.password']}
+          candidateSecretPaths={dorisPwdDotPath}
+        />
         <Row gutter={16}>
           <Col flex={'1'}>
             {/* N33 批 A-4（B-5）：用户名加必填。后端 datasource/doris/doris.go:70-72 的 Validate
@@ -176,8 +191,25 @@ export default function Doris(props: Props) {
             </Form.Item>
           </Col>
           <Col flex={'1'}>
-            <Form.Item label={t('form.password')} name={['settings', 'doris.password']}>
-              <Input.Password autoComplete='new-password' />
+            <Form.Item
+              label={
+                <span>
+                  {t('form.password')}
+                  <DatasourceClearSecretButton
+                    dotPath={dorisPwdDotPath}
+                    fieldNamePath={['settings', 'doris.password']}
+                  />
+                </span>
+              }
+              name={['settings', 'doris.password']}
+            >
+              <Input.Password
+                autoComplete='new-password'
+                placeholder={getWriteOnlyPlaceholder({
+                  isConfigured: dorisPwdConfigured,
+                  isCleared: dorisPwdCleared,
+                })}
+              />
             </Form.Item>
           </Col>
         </Row>

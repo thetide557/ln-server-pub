@@ -35,6 +35,7 @@ import {
 import { ModalProps, User, Team, UserType, ActionType, Contacts } from '@/store/manageInterface';
 import { useTranslation } from 'react-i18next';
 import moment from 'moment';
+import { encryptTransitPassword } from '@/utils/transitCrypto';
 const CreateModal: React.FC<ModalProps> = (props: ModalProps) => {
   const { t } = useTranslation('user');
   const { visible,existUserIds, userType, onClose, action, userId, teamId, onSearch, width } = props;
@@ -52,17 +53,31 @@ const CreateModal: React.FC<ModalProps> = (props: ModalProps) => {
     if (isUserForm) {
       let form = userRef.current.form;
       const values: User = await form.validateFields();
-      let contacts = {};
+      let contactsMap: Record<string, string> = {};
       values.contacts &&
         values.contacts.forEach((item: Contacts) => {
-          contacts[item.key] = item.value;
+          if (item && item.key) {
+            contactsMap[item.key] = item.value ?? '';
+          }
         });
-      contacts = JSON.stringify(contacts)
+      const clearSecrets: string[] =
+        typeof userRef.current?.getClearSecrets === 'function'
+          ? userRef.current.getClearSecrets(contactsMap)
+          : [];
+      const contacts = JSON.stringify(contactsMap);
       values.lock_enabled = values?.lock_enabled ? 1 : 0;
       values.temp_user_expire_at = moment(values?.temp_user_expire_at).format('YYYY-MM-DD');
-      let params = { ...values, contacts, confirm: undefined };
+      let params: any = {
+        ...values,
+        contacts,
+        confirm: undefined,
+        ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
+      };
 
       if (action === ActionType.CreateUser) {
+        if (params.password) {
+          params.password = await encryptTransitPassword(params.password);
+        }
         createUser(params).then((_) => {
           message.success(t('common:success.add'));
           onClose(true);
@@ -105,7 +120,10 @@ const CreateModal: React.FC<ModalProps> = (props: ModalProps) => {
     if (isPasswordForm && userId) {
       let form = passwordRef.current.form;
       const values = await form.validateFields();
-      let params = { ...values };
+      let params: any = { ...values };
+      if (params.password) {
+        params.password = await encryptTransitPassword(params.password);
+      }
       changeUserPassword(userId, params).then((_) => {
         message.success(t('account:password.resetSuccess'));
         onClose();

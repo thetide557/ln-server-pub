@@ -1,10 +1,17 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Form, Input, Switch, Button, Space, InputNumber, Row, Col, message } from 'antd';
 import { PlusCircleOutlined, MinusCircleOutlined, CloseOutlined } from '@ant-design/icons';
 import { useTranslation, Trans } from 'react-i18next';
 import _ from 'lodash';
 import { CommonStateContext } from '@/App';
 import { getWebhooks, putWebhooks } from './services';
+import {
+  ENDPOINT_CHANGED_REENTER_HINT,
+  buildClearSecrets,
+  getWriteOnlyPlaceholder,
+  hasEndpointChanged,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 
 export default function Webhooks() {
   const { t } = useTranslation('notificationSettings');
@@ -17,9 +24,26 @@ export default function Webhooks() {
   // 表单本体对非 Admin 仍可看、可填（不加只读属性）：保存按钮没了就改不到后端。
   const { profile } = React.useContext(CommonStateContext);
   const isAdmin = profile?.roles?.includes('Admin');
+  const [initialWebhooks, setInitialWebhooks] = useState<any[]>([]);
+  const [clearMapByIndex, setClearMapByIndex] = useState<Record<number, Record<string, boolean>>>({});
+
+  const toggleItemClearSecret = (rowIdx: number, dotPath: string) => {
+    setClearMapByIndex((prev) => {
+      const rowMap = prev[rowIdx] || {};
+      return {
+        ...prev,
+        [rowIdx]: {
+          ...rowMap,
+          [dotPath]: !rowMap[dotPath],
+        },
+      };
+    });
+  };
 
   useEffect(() => {
     getWebhooks().then((res) => {
+      setInitialWebhooks(Array.isArray(res) ? res : []);
+      setClearMapByIndex({});
       form.setFieldsValue({
         webhooks: _.map(res, (item) => {
           return {
@@ -60,6 +84,29 @@ export default function Webhooks() {
                       <Form.Item {...field} label={t('webhooks.url')} name={[field.name, 'url']} rules={[{ required: true }]}>
                         <Input />
                       </Form.Item>
+                      {isSecretConfigured(initialWebhooks[idx], 'basic_auth_pass') && (
+                        <Form.Item noStyle shouldUpdate>
+                          {({ getFieldValue }) => {
+                            const curPass = getFieldValue(['webhooks', field.name, 'basic_auth_pass']);
+                            if (typeof curPass === 'string' && curPass.trim() !== '') {
+                              return null;
+                            }
+                            const urlChanged = hasEndpointChanged(
+                              initialWebhooks[idx]?.url,
+                              getFieldValue(['webhooks', field.name, 'url']),
+                            );
+                            if (!urlChanged) return null;
+                            return (
+                              <Alert
+                                type='warning'
+                                showIcon
+                                style={{ marginBottom: 12 }}
+                                message={ENDPOINT_CHANGED_REENTER_HINT}
+                              />
+                            );
+                          }}
+                        </Form.Item>
+                      )}
                       <Form.Item {...field} label={t('webhooks.timeout')} name={[field.name, 'timeout']}>
                         <InputNumber style={{ width: '100%' }} defaultValue={5} />
                       </Form.Item>
@@ -70,9 +117,47 @@ export default function Webhooks() {
                           </Form.Item>
                         </Col>
                         <Col span={12}>
-                          <Form.Item {...field} label={t('webhooks.basic_auth_password')} name={[field.name, 'basic_auth_pass']}>
-                            <Input.Password />
-                          </Form.Item>
+                          {(() => {
+                            const rawItem = initialWebhooks[idx];
+                            const passConfigured = isSecretConfigured(rawItem, 'basic_auth_pass');
+                            const passCleared = Boolean(clearMapByIndex[idx]?.['basic_auth_pass']);
+                            return (
+                              <Form.Item
+                                {...field}
+                                label={
+                                  <span>
+                                    {t('webhooks.basic_auth_password')}
+                                    {passConfigured && isAdmin && (
+                                      <Button
+                                        type='link'
+                                        size='small'
+                                        style={{ padding: '0 4px', height: 'auto', fontSize: 12 }}
+                                        onClick={() => {
+                                          toggleItemClearSecret(idx, 'basic_auth_pass');
+                                          if (!passCleared) {
+                                            form.setFields([
+                                              { name: ['webhooks', field.name, 'basic_auth_pass'], value: '' },
+                                            ]);
+                                          }
+                                        }}
+                                      >
+                                        {passCleared ? '撤销清空' : '清空已存凭据'}
+                                      </Button>
+                                    )}
+                                  </span>
+                                }
+                                name={[field.name, 'basic_auth_pass']}
+                              >
+                                <Input.Password
+                                  autoComplete='new-password'
+                                  placeholder={getWriteOnlyPlaceholder({
+                                    isConfigured: passConfigured,
+                                    isCleared: passCleared,
+                                  })}
+                                />
+                              </Form.Item>
+                            );
+                          })()}
                         </Col>
                       </Row>
                       <Form.List {...field} name={[field.name, 'headers']}>
@@ -100,18 +185,45 @@ export default function Webhooks() {
                               ) : (
                                 <div style={{ marginBottom: 10 }} />
                               )}
-                              {headers.map((header, idx) => (
-                                <Row gutter={10} key={header.key}>
+                              {headers.map((header, hdrIdx) => {
+                                const { key: headerReactKey, ...restHeader } = header;
+                                return (
+                                <Row gutter={10} key={headerReactKey ?? hdrIdx}>
                                   <Col flex='auto'>
                                     <Row gutter={10}>
                                       <Col span={12}>
-                                        <Form.Item {...header} name={[header.name, 'key']}>
+                                        <Form.Item {...restHeader} name={[header.name, 'key']}>
                                           <Input />
                                         </Form.Item>
                                       </Col>
                                       <Col span={12}>
-                                        <Form.Item {...header} name={[header.name, 'value']}>
-                                          <Input />
+                                        <Form.Item noStyle shouldUpdate>
+                                          {({ getFieldValue }) => {
+                                            const hdrKey = getFieldValue([
+                                              'webhooks',
+                                              field.name,
+                                              'headers',
+                                              header.name,
+                                              'key',
+                                            ]);
+                                            const hdrPath = hdrKey ? `headers.${hdrKey}` : '';
+                                            const hdrConfigured = Boolean(
+                                              hdrPath && isSecretConfigured(initialWebhooks[idx], hdrPath),
+                                            );
+                                            const hdrCleared = Boolean(
+                                              hdrPath && clearMapByIndex[idx]?.[hdrPath],
+                                            );
+                                            return (
+                                              <Form.Item {...restHeader} name={[header.name, 'value']}>
+                                                <Input
+                                                  placeholder={getWriteOnlyPlaceholder({
+                                                    isConfigured: hdrConfigured,
+                                                    isCleared: hdrCleared,
+                                                  })}
+                                                />
+                                              </Form.Item>
+                                            );
+                                          }}
                                         </Form.Item>
                                       </Col>
                                     </Row>
@@ -125,7 +237,8 @@ export default function Webhooks() {
                                     />
                                   </Col>
                                 </Row>
-                              ))}
+                                );
+                              })}
                             </div>
                           );
                         }}
@@ -168,17 +281,25 @@ export default function Webhooks() {
                 type='primary'
                 onClick={() => {
                   form.validateFields().then((values) => {
-                    const data = _.map(values.webhooks, (item) => {
-                      return {
-                        ...item,
-                        headers: _.reduce(
-                          item.headers,
-                          (result, value) => {
+                    const data = _.map(values.webhooks, (item, rowIdx) => {
+                      const headersObj = _.reduce(
+                        item.headers,
+                        (result, value) => {
+                          if (value && value.key) {
                             result[value.key] = value.value;
-                            return result;
-                          },
-                          {},
-                        ),
+                          }
+                          return result;
+                        },
+                        {} as Record<string, string>,
+                      );
+                      const normalizedItem = {
+                        ...item,
+                        headers: headersObj,
+                      };
+                      const clearSecrets = buildClearSecrets(clearMapByIndex[rowIdx], normalizedItem);
+                      return {
+                        ...normalizedItem,
+                        ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
                       };
                     });
                     putWebhooks(data).then(() => {

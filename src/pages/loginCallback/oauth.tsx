@@ -70,7 +70,9 @@ export default function index() {
             }, location.search, res.dat.redirect);
             // 获取deepseek的toekn
             getDeepseektoken().then(res => {
-              localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+              if (res?.dat?.deepseek_token) {
+                localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+              }
             })
           } else {
             console.log(res.dat);

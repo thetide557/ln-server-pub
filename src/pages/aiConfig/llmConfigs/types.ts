@@ -18,6 +18,9 @@ export interface Item {
   api_url: string;
   api_key: string;
   model: string;
+  has_api_key?: boolean;
+  configured_secrets?: string[];
+  clear_secrets?: string[];
 
   extra_config: {
     timeout_seconds?: number;
@@ -41,6 +44,9 @@ export type FormValues = {
   api_url: string;
   api_key: string;
   model: string;
+  has_api_key?: boolean;
+  configured_secrets?: string[];
+  clear_secrets?: string[];
 
   extra_config: {
     timeout_seconds?: number;

@@ -1,6 +1,12 @@
 import React from 'react';
 import { Input, Form, Row, Col, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { buildWriteOnlyPasswordRules, getWriteOnlyPlaceholder } from '@/utils/writeOnlySecret';
+import {
+  DatasourceClearSecretButton,
+  DatasourceEndpointChangeAlert,
+  useDatasourceWriteOnly,
+} from '@/pages/datasource/writeOnlyContext';
 
 interface Props {
   cate: string;
@@ -22,26 +28,53 @@ export default function BasicAuth(props: Props) {
   const { cate, showAuthEnable, showTls, pairRequired } = props;
   const authEnable = Form.useWatch(['settings', `${cate}.basic`, `${cate}.auth.enable`]);
   const form = Form.useFormInstance();
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
+  const userName = ['settings', `${cate}.basic`, `${cate}.user`];
+  const passName = ['settings', `${cate}.basic`, `${cate}.password`];
+  const secretDotPath = `settings.${cate}.basic.${cate}.password`;
+  const candidateSecretPaths = [secretDotPath, `settings.${cate}.password`, 'auth.basic_auth_password'];
+  const isConfigured = isPathConfigured(candidateSecretPaths);
+  const isCleared = isPathCleared(secretDotPath);
 
-  /** 成对校验：读另一个框的值，对方有值而自己空着就拦住 */
-  const pairRule = (otherName: (string | number)[]) => ({
+  /** 成对校验：读另一个框的值，对方有值而自己空着就拦住（Write-Only 编辑态已存密码且未清空时放行） */
+  const userPairRule = () => ({
     validator: (_rule: any, value: any) => {
       if (!pairRequired) {
         return Promise.resolve();
       }
-      const otherValue = form.getFieldValue(otherName);
+      const otherValue = form.getFieldValue(passName);
+      if (!value && (otherValue || (isConfigured && !isCleared))) {
+        return Promise.reject(new Error(t('form.basic_auth_pair_required')));
+      }
+      return Promise.resolve();
+    },
+  });
+
+  const passwordPairRule = () => ({
+    validator: (_rule: any, value: any) => {
+      if (!pairRequired || (isConfigured && !isCleared)) {
+        return Promise.resolve();
+      }
+      const otherValue = form.getFieldValue(userName);
       if (!value && otherValue) {
         return Promise.reject(new Error(t('form.basic_auth_pair_required')));
       }
       return Promise.resolve();
     },
   });
-  const userName = ['settings', `${cate}.basic`, `${cate}.user`];
-  const passName = ['settings', `${cate}.basic`, `${cate}.password`];
 
   return (
     <>
       <div className='page-title'>{t('form.auth')}</div>
+      <DatasourceEndpointChangeAlert
+        endpointPaths={[
+          ['http', 'url'],
+          ['http', 'urls'],
+          ['settings', `${cate}.nodes`],
+        ]}
+        secretFieldPath={passName}
+        candidateSecretPaths={candidateSecretPaths}
+      />
       {showAuthEnable && (
         <div className='mb-2'>
           <span className='mr-2'>{t('auth_enable')}</span>
@@ -59,19 +92,36 @@ export default function BasicAuth(props: Props) {
             label={t('form.username')}
             name={userName}
             dependencies={pairRequired ? [passName] : undefined}
-            rules={[{ required: authEnable }, pairRule(passName)]}
+            rules={[{ required: authEnable }, userPairRule()]}
           >
             <Input autoComplete='off' />
           </Form.Item>
         </Col>
         <Col span={12}>
           <Form.Item
-            label={t('form.password')}
+            label={
+              <span>
+                {t('form.password')}
+                <DatasourceClearSecretButton
+                  dotPath={secretDotPath}
+                  candidatePaths={candidateSecretPaths}
+                  fieldNamePath={passName}
+                />
+              </span>
+            }
             name={passName}
             dependencies={pairRequired ? [userName] : undefined}
-            rules={[{ required: authEnable }, pairRule(userName)]}
+            rules={buildWriteOnlyPasswordRules({
+              required: Boolean(authEnable),
+              isConfigured,
+              isCleared,
+              extraRules: [passwordPairRule()],
+            })}
           >
-            <Input.Password autoComplete='new-password' />
+            <Input.Password
+              autoComplete='new-password'
+              placeholder={getWriteOnlyPlaceholder({ isConfigured, isCleared })}
+            />
           </Form.Item>
         </Col>
       </Row>
