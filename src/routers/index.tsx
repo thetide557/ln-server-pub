@@ -30,10 +30,6 @@ import LicenseBase from '@/pages/license/base';
 import LicenseBaseLic from '@/pages/license/base/license';
 import LicenseDevice from '@/pages/license/device';
 import LogoSet from '@/pages/system/logo_set';
-import LogDebug from '@/pages/system/log_debug';
-import SystemUpgrade from '@/pages/system/upgrade';
-
-import InterfaceSet from '@/pages/system/interface';
 import ParameterSet from '@/pages/system/parameters';
 import AlertRules, { Add as AlertRuleAdd, Edit as AlertRuleEdit } from '@/pages/alertRules';
 import AlertRulesBuiltin, { Detail as AlertRulesBuiltinDetail } from '@/pages/alertRulesBuiltin';
@@ -90,9 +86,7 @@ import Organization from '@/pages/organization';
 import SSOConfigs from '@/pages/help/SSOConfigs';
 import NotificationTpls from '@/pages/help/NotificationTpls';
 import NotificationSettings from '@/pages/help/NotificationSettings';
-import MigrateDashboards from '@/pages/help/migrate';
-import IBEX from '@/pages/help/NotificationSettings/IBEX';
-import TargetVersion from '@/pages/targets/version';
+import ProtectedRoute from './ProtectedRoute';
 import { dynamicPackages, Entry } from '@/utils';
 // @ts-ignore
 import { Jobs as StrategyBrain } from 'plus:/datasource/anomaly';
@@ -148,6 +142,8 @@ import '@/pages/logExplorer/style.less';
 // 未登录访问是先绕一趟 /login（含 SSO）再回来（lead 拍板 L-06，用户已确认）。
 import OAuthConsent from '@/pages/oauthConsent';
 import '@/pages/oauthConsent/locale';
+
+const ENABLE_IBEX = import.meta.env.VITE_ENABLE_IBEX === 'true';
 
 const Packages = dynamicPackages();
 let lazyRoutes = Packages.reduce((result: any, module: Entry) => {
@@ -255,19 +251,18 @@ export default function Content() {
         <Route exact path='/assets/add/:bgid' component={AddAsset} />
         <Route exact path='/assets/:id' component={EditAsset} />
         <Route exact path='/types/dictype' component={DictTypes} />
-        <Route exact path='/job-tpls' component={TaskTpl} />
-        <Route exact path='/job-tpls/add' component={TaskTplAdd} />
-        
-       
-        <Route exact path='/job-tpls/add/task' component={TaskAdd} />
-        <Route exact path='/job-tpls/:id/detail' component={TaskTplDetail} />
-        <Route exact path='/job-tpls/:id/modify' component={TaskTplModify} />
-        <Route exact path='/job-tpls/:id/clone' component={TaskTplClone} />
-        <Route exact path='/job-tasks' component={Task} />
-        <Route exact path='/job-tasks/add' component={TaskAdd} />
-        <Route exact path='/job-tasks/:id/result' component={TaskResult} />
-        <Route exact path='/job-tasks/:id/detail' component={TaskDetail} />
-        <Route exact path='/ibex-settings' component={IBEX} />
+        {ENABLE_IBEX && [
+          <ProtectedRoute key='job-tpls' exact path='/job-tpls' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskTpl} />,
+          <ProtectedRoute key='job-tpls-add' exact path='/job-tpls/add' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskTplAdd} />,
+          <ProtectedRoute key='job-tpls-add-task' exact path='/job-tpls/add/task' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskAdd} />,
+          <ProtectedRoute key='job-tpls-detail' exact path='/job-tpls/:id/detail' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskTplDetail} />,
+          <ProtectedRoute key='job-tpls-modify' exact path='/job-tpls/:id/modify' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskTplModify} />,
+          <ProtectedRoute key='job-tpls-clone' exact path='/job-tpls/:id/clone' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskTplClone} />,
+          <ProtectedRoute key='job-tasks' exact path='/job-tasks' enabled={ENABLE_IBEX} requiredPerm='/job-tasks' component={Task} />,
+          <ProtectedRoute key='job-tasks-add' exact path='/job-tasks/add' enabled={ENABLE_IBEX} requiredPerm='/job-tpls' component={TaskAdd} />,
+          <ProtectedRoute key='job-tasks-result' exact path='/job-tasks/:id/result' enabled={ENABLE_IBEX} requiredPerm='/job-tasks' component={TaskResult} />,
+          <ProtectedRoute key='job-tasks-detail' exact path='/job-tasks/:id/detail' enabled={ENABLE_IBEX} requiredPerm='/job-tasks' component={TaskDetail} />,
+        ]}
 
         <Route exact path='/help/version' component={Version} />
         <Route exact path='/help/servers' component={Servers} />
@@ -282,13 +277,9 @@ export default function Content() {
          <Route exact path='/license/base/:id' component={LicenseBaseLic} />
          <Route exact path='/license/device' component={LicenseDevice} /> 
          <Route exact path='/system/logo' component={LogoSet} /> 
-         <Route exact path='/log/debug/switch' component={LogDebug} /> 
-         <Route exact path='/system/upgrade' component={SystemUpgrade} />
          <Route exact path='/system/parameters' component={ParameterSet} /> 
-         <Route exact path='/system/interface' component={InterfaceSet} />            
         <Route exact path='/help/notification-tpls' component={NotificationTpls} />
-        <Route exact path='/help/notification-settings' component={NotificationSettings} />
-        <Route exact path='/help/migrate' component={MigrateDashboards} />
+        <ProtectedRoute exact path='/help/notification-settings' adminOnly component={NotificationSettings} />
 
         <Route exact path='/trace/explorer' component={TraceExplorer} />
         <Route exact path='/trace/dependencies' component={TraceDependencies} />
@@ -297,7 +288,6 @@ export default function Content() {
         <Route exact path='/inspection/plans/add' component={InspectionPlansAdd} /> */}
         <Route exact path='/permissions' component={Permissions} />
         <Route exact path='/organizations' component={Organization} />
-        <Route exact path='/target/version' component={TargetVersion} />
         <Route exact path='/bigscreen/topo' component={Topo} />
         <Route exact path='/bigscreen' component={DataRoom} />
         <Route exact path='/bigScreen/api-service' component={Apiservice}/>

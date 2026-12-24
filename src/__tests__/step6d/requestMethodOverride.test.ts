@@ -128,33 +128,33 @@ describe('request X-HTTP-Method-Override runtime switch (__LN_METHOD_OVERRIDE__)
       (window as any).fetch = mockFetch;
 
       delete (window as any).__LN_METHOD_OVERRIDE__;
-      await request('/api/takin/users/1', { method: 'DELETE' });
+      await request('/api/n9e/users/1', { method: 'DELETE' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].method).toBe('POST');
       expect(mockFetch.mock.calls[0][1].headers['X-HTTP-Method-Override']).toBe('DELETE');
 
       mockFetch.mockClear();
-      await request('/api/takin/users/1', { method: 'PUT' });
+      await request('/api/n9e/users/1', { method: 'PUT' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].method).toBe('PUT');
       expect(mockFetch.mock.calls[0][1].headers['X-HTTP-Method-Override']).toBeUndefined();
 
       mockFetch.mockClear();
       (window as any).__LN_METHOD_OVERRIDE__ = 'all';
-      await request('/api/takin/users/1', { method: 'PUT' });
+      await request('/api/n9e/users/1', { method: 'PUT' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].method).toBe('POST');
       expect(mockFetch.mock.calls[0][1].headers['X-HTTP-Method-Override']).toBe('PUT');
 
       mockFetch.mockClear();
-      await request('/api/takin/users/1', { method: 'PATCH' });
+      await request('/api/n9e/users/1', { method: 'PATCH' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].method).toBe('POST');
       expect(mockFetch.mock.calls[0][1].headers['X-HTTP-Method-Override']).toBe('PATCH');
 
       mockFetch.mockClear();
       (window as any).__LN_METHOD_OVERRIDE__ = 'off';
-      await request('/api/takin/users/1', { method: 'DELETE' });
+      await request('/api/n9e/users/1', { method: 'DELETE' });
       expect(mockFetch).toHaveBeenCalledTimes(1);
       expect(mockFetch.mock.calls[0][1].method).toBe('DELETE');
       expect(mockFetch.mock.calls[0][1].headers['X-HTTP-Method-Override']).toBeUndefined();

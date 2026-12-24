@@ -76,6 +76,10 @@ export const ifShowCaptcha = function () {
 export const UpdateAccessToken = function () {
   return request(`/api/n9e/auth/refresh`, {
     method: RequestMethod.Post,
+    silence: true,
+    errorHandler: (error: any) => {
+      throw error;
+    },
     data: {
       refresh_token: Cookies.get("refresh_token"),
     },
@@ -101,6 +105,7 @@ export const GenCsrfToken = function () {
 export const Logout = function () {
   return request(`/api/n9e/auth/logout`, {
     method: RequestMethod.Post,
+    silence: true,
   });
 };
 

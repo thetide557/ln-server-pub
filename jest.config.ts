@@ -25,6 +25,7 @@ const config: Config = {
   // 其余 36 个（logExplorer / plugins/* 的 ExplorerNG / 几个表格组件 / aiConfig）按目录逐个试跑，
   // 全绿的才追加进来，有红的只登记待办不进——见 n36/改动清单-C.md 的目录试跑表。
   testMatch: [
+    '<rootDir>/src/utils/__tests__/**/*.test.{ts,tsx}',
     '<rootDir>/src/__tests__/step6d/**/*.test.{ts,tsx}',
     '<rootDir>/src/components/AiChatNG/**/*.test.{ts,tsx}',
     '<rootDir>/src/components/AiQueryDock/**/*.test.{ts,tsx}',
