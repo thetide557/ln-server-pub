@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { Tabs, Button, Card, message } from 'antd';
+import { Alert, Tabs, Button, Card, message } from 'antd';
 import _ from 'lodash';
 import { useTranslation } from 'react-i18next';
 import CodeMirror from '@uiw/react-codemirror';
@@ -8,6 +8,11 @@ import PageLayout from '@/components/pageLayout';
 import { getSSOConfigs, putSSOConfig } from './services';
 import { CommonStateContext } from '@/App';
 import { SSOConfigType } from './types';
+import {
+  SECRET_CONFIGURED_SENTINEL,
+  containsSecretSentinel,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 import './locale';
 //@ts-ignore
 import Global from 'plus:/parcels/SSOConfigs/Global';
@@ -43,6 +48,15 @@ export default function index() {
               return (
                 <Tabs.TabPane tab={item.name} key={item.id}>
                   <div>
+                    {(containsSecretSentinel(item.content) ||
+                      isSecretConfigured(item, ['content', 'client_secret'])) && (
+                      <Alert
+                        type='info'
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={`已检测到加密凭据占位符 ${SECRET_CONFIGURED_SENTINEL}：保持该占位符不变将继续复用服务端已加密凭据；若修改了 SSO 服务端地址，请将占位符替换为真实密钥后再保存。`}
+                      />
+                    )}
                     <CodeMirror
                       value={item.content}
                       onChange={(value) => {

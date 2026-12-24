@@ -6,6 +6,7 @@ import {
   PASSWORD_PLACEHOLDER_VALUE,
   SECRET_CONFIGURED_SENTINEL,
 } from './collectMeta';
+import { WRITE_ONLY_PLACEHOLDER } from '@/utils/writeOnlySecret';
 
 export interface AssetParamFieldSchema {
   name: string;
@@ -59,7 +60,7 @@ export const ControlledSecretPasswordInput: React.FC<ControlledPasswordProps> = 
       value={displayValue}
       placeholder={
         placeholder ||
-        (hasStoredValue || isSentinel ? '凭据已加密保存，留空代表不更新' : '请输入密码')
+        (hasStoredValue || isSentinel ? WRITE_ONLY_PLACEHOLDER : '请输入密码')
       }
       onChange={(e) => {
         const nextVal = e.target.value;
@@ -211,7 +212,7 @@ const AssetDynamicParams: React.FC<AssetDynamicParamsProps> = ({
           hasStoredValue={hasStored}
           placeholder={
             hasStored
-              ? '凭据已加密保存，不输入代表不更新'
+              ? WRITE_ONLY_PLACEHOLDER
               : field.placeholder || `请输入${field.label}`
           }
           onDraftChange={(nextVal) => onPasswordDraftChange?.(field.name, nextVal)}

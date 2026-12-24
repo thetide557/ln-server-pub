@@ -25,6 +25,7 @@ import {
 } from '../components/collectMeta';
 import { getPayloadByUUID } from '@/pages/builtInComponents/services';
 import { markPackStep } from '@/pages/builtInComponents/packProgress';
+import { WRITE_ONLY_PLACEHOLDER, isSecretConfigured } from '@/utils/writeOnlySecret';
 import { AutoComplete } from 'antd';
 import { timestamp, timestampToCST, isSameDay, getPreviousWeekTimestamp } from '@/utils/day';
 import dayjs from 'dayjs';
@@ -403,7 +404,23 @@ export default function () {
           delete dat.exps;
         }
         console.log("dat===", dat)
-        const passwordFields = dat?.params?.fields_with_a_password_entered || [];
+        const configuredFromBackend: string[] = Array.isArray(dat?.configured_secrets)
+          ? dat.configured_secrets.map((p: string) => {
+              const parts = String(p || '').split('.');
+              return parts[parts.length - 1] || p;
+            })
+          : [];
+        const hasExtPwdFromExps =
+          Boolean(dat?.has_ext_password) ||
+          (Array.isArray(expands) &&
+            expands.some((expItem: any) => Boolean(expItem?.has_ext_password) || isSecretConfigured(expItem, 'ext_password')));
+        const passwordFields = Array.from(
+          new Set([
+            ...(dat?.params?.fields_with_a_password_entered || []),
+            ...configuredFromBackend,
+            ...(hasExtPwdFromExps ? ['ext_password'] : []),
+          ]),
+        );
         const formData = _.cloneDeep(dat);
         passwordFields.forEach((fieldName) => {
           if (
@@ -664,14 +681,16 @@ export default function () {
     if (v.type === 'select') {
       return <Select key={'v' + v.name} style={{ width: '100%' }} options={v.options} onChange={onSelectChange}></Select>;
     }
-    if (v.type === 'password') {
+    if (v.type === 'password' || v.name === 'ext_password') {
       // console.log('password===', form.getFieldsValue(), fields_with_a_password_entered, v)
       if (mode == 'view') { //查看
         return <Input.Password key={'v' + v.name} visibilityToggle={false} />;
       }
       if (mode == 'edit' && id) { //编辑
-        const hasStoredValue = fields_with_a_password_entered.includes(v.name);
-        const placeholder = hasStoredValue ? '请输入密码，不输入代表不更新' : '请输入密码'
+        const hasStoredValue =
+          fields_with_a_password_entered.includes(v.name) ||
+          isSecretConfigured(assetData, [v.name, `params.${v.name}`, `exps.${v.name}`]);
+        const placeholder = hasStoredValue ? WRITE_ONLY_PLACEHOLDER : '请输入密码';
 
         return <ControlledPasswordField placeholder={placeholder} hasStoredValue={hasStoredValue} onDraftChange={(nextValue) => { map[v.name] = nextValue; }} />
       }
@@ -1213,13 +1232,24 @@ export default function () {
                       <Card {...panelBaseProps} key={'groupItem' + index} className='card_group'>
                         <Row gutter={10}>
                           {groupItem.base.map((v) => {
+                            const isStoredPwdField =
+                              mode == 'edit' &&
+                              Boolean(id) &&
+                              (v.type === 'password' || v.name === 'ext_password') &&
+                              (fields_with_a_password_entered.includes(v.name) ||
+                                isSecretConfigured(assetData, [v.name, `params.${v.name}`]));
                             return (
                               <Col key={`col=${v.name}`} span={12}>
                                 <Form.Item
                                   key={`form-item${v.name}`}
                                   label={v.label}
                                   name={v.name}
-                                  rules={[{ required: v.required ? v.required : false, message: `请选择您的${v.label}` }]}
+                                  rules={[
+                                    {
+                                      required: v.required && !isStoredPwdField ? v.required : false,
+                                      message: `请选择您的${v.label}`,
+                                    },
+                                  ]}
                                 >
                                   {renderFormItem(v)}
                                 </Form.Item>
@@ -1272,13 +1302,25 @@ export default function () {
 
                                   <Row gutter={10}>
                                     {groupItem.list.map((property, pindex_) => {
+                                      const isStoredListPwd =
+                                        mode == 'edit' &&
+                                        Boolean(id) &&
+                                        (property.type === 'password' || property.name === 'ext_password') &&
+                                        (fields_with_a_password_entered.includes(property.name) ||
+                                          isSecretConfigured(assetData, [property.name, `exps.${property.name}`]));
                                       return (
                                         <Col key={property.name + pindex_} span={12}>
                                           <Form.Item
                                             label={property.label}
                                             key={property.name + "_" + pindex_}
                                             name={[item.name, property.name]}
-                                            rules={[{ required: property.required ? property.required : false, message: `请选择您的${property.label}` }]}
+                                            rules={[
+                                              {
+                                                required:
+                                                  property.required && !isStoredListPwd ? property.required : false,
+                                                message: `请选择您的${property.label}`,
+                                              },
+                                            ]}
                                           >
                                             {renderFormItem(property)}
                                           </Form.Item>

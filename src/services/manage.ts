@@ -17,6 +17,7 @@
 import request from '@/utils/request';
 import { RequestMethod } from '@/store/common';
 import { N9EAPI } from '../../config/constant';
+import { encryptTransitPassword } from '@/utils/transitCrypto';
 
 //获取监控列表
 export const getMonitorInfoList = function (params = {}) {
@@ -166,10 +167,14 @@ export const addBusinessMember = function (id: string, data: object) {
   }).then((res) => res && res.dat);
 };
 
-export const createUser = function (data: object) {
+export const createUser = async function (data: any) {
+  const payload = data && typeof data === 'object' ? { ...data } : data;
+  if (payload && typeof payload.password === 'string' && payload.password) {
+    payload.password = await encryptTransitPassword(payload.password);
+  }
   return request(`/api/takin/users`, {
     method: RequestMethod.Post,
-    data,
+    data: payload,
   }).then((res) => res && res.dat);
 };
 export const createTeam = function (data: object) {
@@ -206,16 +211,24 @@ export const changeTeamInfo = function (id: string, data: object) {
     data,
   }).then((res) => res && res.dat);
 };
-export const changeUserPassword = function (id: string, data: object) {
+export const changeUserPassword = async function (id: string, data: any) {
+  const payload = data && typeof data === 'object' ? { ...data } : data;
+  if (payload && typeof payload.password === 'string' && payload.password) {
+    payload.password = await encryptTransitPassword(payload.password);
+  }
   return request(`/api/takin/user/${id}/password`, {
     method: RequestMethod.Put,
-    data,
+    data: payload,
   }).then((res) => res && res.dat);
 };
-export const disabledUser = function (id: string, data: object) {
+export const disabledUser = async function (id: string, data: any) {
+  const payload = data && typeof data === 'object' ? { ...data } : data;
+  if (payload && typeof payload.password === 'string' && payload.password) {
+    payload.password = await encryptTransitPassword(payload.password);
+  }
   return request(`/api/takin/user/${id}/password`, {
     method: RequestMethod.Put,
-    data,
+    data: payload,
   }).then((res) => res && res.dat);
 };
 export const deleteUser = function (id: string) {
