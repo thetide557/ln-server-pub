@@ -12,6 +12,7 @@ import { getMyPortrait } from '@/services/log_set';
 import './topMenu.less';
 import './locale';
 import { Logout } from '@/services/login';
+import { clearAuthStorage } from '@/utils/request';
 import { AI_CHAT_CACHED_SESSION_KEY } from '@/components/AiChatNG/context';
 import { useLocalStorageState } from 'ahooks';
 import { useLocalStorage } from 'react-use';
@@ -21,6 +22,8 @@ import { downloadTemplet } from '@/services/menu';
 import Cookies from 'js-cookie';
 import moment from 'moment';
 import FlashAiButton from '@/components/AiChatNG/FlashAiButton';
+
+const ENABLE_IBEX = import.meta.env.VITE_ENABLE_IBEX === 'true';
 
 const getMenuList = (t) => {
   const menuList = [
@@ -211,26 +214,26 @@ const getMenuList = (t) => {
           icon: <IconFont type='icon-Menu_Infrastructure' />,
           label: t('任务实例'),
         },
-        {
-          key: 'job',
-          icon: <IconFont type='icon-Menu_AlarmSelfhealing' />,
-          // activeIcon: <Icon component={menuIcon.AlarmSelfhealing as any} />,
-          label: t('告警自愈'),
-          children: [
-            {
-              key: '/job-tpls',
-              label: t('自愈脚本'),
-            },
-            {
-              key: '/job-tasks',
-              label: t('执行历史'),
-            },
-            // {
-            //   key: '/ibex-settings',
-            //   label: t('自愈配置'),
-            // },
-          ],
-        },
+        ...(ENABLE_IBEX
+          ? [
+              {
+                key: 'job',
+                icon: <IconFont type='icon-Menu_AlarmSelfhealing' />,
+                // activeIcon: <Icon component={menuIcon.AlarmSelfhealing as any} />,
+                label: t('告警自愈'),
+                children: [
+                  {
+                    key: '/job-tpls',
+                    label: t('自愈脚本'),
+                  },
+                  {
+                    key: '/job-tasks',
+                    label: t('执行历史'),
+                  },
+                ],
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -636,42 +639,28 @@ export default function () {//{ selectMenu?:any }
     return false;
   };
 
+  const performLogoutCleanupAndRedirect = (logoutUrl?: string) => {
+    // 登出时清掉本地缓存的 AI 会话 id 与全量认证/历史残留口令缓存
+    localStorage.removeItem(AI_CHAT_CACHED_SESSION_KEY);
+    clearAuthStorage();
+    localStorage.removeItem('card5Data');
+    localStorage.removeItem('card7Data');
+    localStorage.removeItem('left_tissueId');
+    localStorage.removeItem('left_parId');
+    localStorage.removeItem('left_asset_type');
+    window.location.href = logoutUrl || '/login';
+  };
+
   const handleClick = (item) => {
     // 新增: 判断 access_token 与 refresh_token 是否存在
     if (!Cookies.get('access_token') && !Cookies.get('refresh_token')) {
-      Logout().then((res) => {
-        // 登出时清掉本地缓存的 AI 会话 id（todo①）
-        localStorage.removeItem(AI_CHAT_CACHED_SESSION_KEY);
-        if (res?.dat?.logout_url) {
-          Cookies.remove('access_token');
-          Cookies.remove('refresh_token');
-          localStorage.removeItem('refresh_token');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('curBusiId');
-          localStorage.removeItem('card5Data');
-          localStorage.removeItem('card7Data');
-          localStorage.removeItem('userId');
-          localStorage.removeItem('left_tissueId');
-          localStorage.removeItem('left_parId');
-          localStorage.removeItem('left_asset_type');
-          // history.push('/login');
-          window.location.href = res.dat.logout_url
-        } else {
-          Cookies.remove('access_token');
-          Cookies.remove('refresh_token');
-          localStorage.removeItem('refresh_token');
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('curBusiId');
-          localStorage.removeItem('card5Data');
-          localStorage.removeItem('card7Data');
-          localStorage.removeItem('userId');
-          localStorage.removeItem('left_tissueId');
-          localStorage.removeItem('left_parId');
-          localStorage.removeItem('left_asset_type');
-          // history.push('/login');
-          window.location.href = '/login'
-        }
-      });
+      Logout()
+        .then((res) => {
+          performLogoutCleanupAndRedirect(res?.dat?.logout_url);
+        })
+        .catch(() => {
+          performLogoutCleanupAndRedirect();
+        });
       return;
     }
 
@@ -709,39 +698,13 @@ export default function () {//{ selectMenu?:any }
       </Menu.Item>
       <Menu.Item
         onClick={() => {
-          Logout().then((res) => {
-            // 登出时清掉本地缓存的 AI 会话 id（todo①）
-            localStorage.removeItem(AI_CHAT_CACHED_SESSION_KEY);
-            if (res?.dat?.logout_url) {
-              Cookies.remove('access_token');
-              Cookies.remove('refresh_token');
-              localStorage.removeItem('refresh_token');
-              localStorage.removeItem('access_token');
-              localStorage.removeItem('curBusiId');
-              localStorage.removeItem('card5Data');
-              localStorage.removeItem('card7Data');
-              localStorage.removeItem('userId');
-              localStorage.removeItem('left_tissueId');
-              localStorage.removeItem('left_parId');
-              localStorage.removeItem('left_asset_type');
-              // history.push('/login');
-              window.location.href = res.dat.logout_url
-            } else {
-              Cookies.remove('access_token');
-              Cookies.remove('refresh_token');
-              localStorage.removeItem('refresh_token');
-              localStorage.removeItem('access_token');
-              localStorage.removeItem('curBusiId');
-              localStorage.removeItem('card5Data');
-              localStorage.removeItem('card7Data');
-              localStorage.removeItem('userId');
-              localStorage.removeItem('left_tissueId');
-              localStorage.removeItem('left_parId');
-              localStorage.removeItem('left_asset_type');
-              // history.push('/login');
-              window.location.href = '/login'
-            }
-          });
+          Logout()
+            .then((res) => {
+              performLogoutCleanupAndRedirect(res?.dat?.logout_url);
+            })
+            .catch(() => {
+              performLogoutCleanupAndRedirect();
+            });
         }}
       >
         {t('logout')}

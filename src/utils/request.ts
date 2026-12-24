@@ -14,22 +14,11 @@ const errorHandler = (error: Error): Response => {
     error.name !== "AbortError" &&
     error.message !== 'setting getter-only property "data"'
   ) {
-    // @ts-ignore
-    if (!error.silence) {
-      // notification.error({
-      //   message: error.message,
-      // });
+    const isSilent = Boolean(
+      (error as any)?.silence || (error as any)?.request?.options?.silence,
+    );
+    if (!isSilent) {
       message.error(error.message);
-      throw error;
-    }
-    // 暂时认定只有开启 silence 的时候才需要传递 error 详情以便更加精确的处理错误
-    // @ts-ignore
-    if (error.silence) {
-      throw error;
-    } else {
-      message.error(error.message);
-      // throw new Error();
-      throw error;
     }
   }
   throw error;
@@ -63,12 +52,62 @@ const request = extend({
 
 // 全局变量：缓存正在进行的刷新 Token 请求，防止并发 401 时重复调用 refresh 接口
 let refreshTokenPromise: Promise<any> | null = null;
+// 全局单次跳转锁：防止并发 401 在跳转等待期内重复弹窗或重复触发 /login 套娃重定向
+let isRedirectingToLogin = false;
+let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const clearAuthStorage = (): void => {
+  Cookies.remove("access_token");
+  Cookies.remove("refresh_token");
+  [
+    "access_token",
+    "refresh_token",
+    "deepseek_token",
+    "curBusiId",
+    "groupIds",
+    "userId",
+    "password",
+    "passwordLdap",
+  ].forEach((key) => {
+    localStorage.removeItem(key);
+  });
+};
 
 // 拼登录跳转地址：已在 /login 下不再嵌套；redirect 用 encodeURIComponent 编码，
 // 避免把内层 query 漏到外层造成 /login?redirect=/login?redirect=… 套娃（照 fe v9.1.0 request.tsx:78-80）
-const combineLoginURL = (): string => {
+export const combineLoginURL = (): string => {
   if (location.pathname.indexOf("/login") === 0) return "/login";
   return `/login${location.pathname != "/" ? "?redirect=" + encodeURIComponent(location.pathname + location.search) : ""}`;
+};
+
+export const redirectToLoginOnce = (warnMsg?: string, delayMs = 1000): void => {
+  clearAuthStorage();
+  if (location.pathname.indexOf("/login") === 0 || isRedirectingToLogin) {
+    return;
+  }
+  isRedirectingToLogin = true;
+  const targetUrl = combineLoginURL();
+  if (warnMsg) {
+    message.warning(warnMsg);
+  }
+  if (delayMs > 0) {
+    redirectTimer = setTimeout(() => {
+      redirectTimer = null;
+      location.href = targetUrl;
+    }, delayMs);
+  } else {
+    location.href = targetUrl;
+  }
+};
+
+/** 仅供单测重置模块级续期/跳转锁状态 */
+export const __resetRequestAuthGuardForTest = (): void => {
+  refreshTokenPromise = null;
+  isRedirectingToLogin = false;
+  if (redirectTimer) {
+    clearTimeout(redirectTimer);
+    redirectTimer = null;
+  }
 };
 
 export type MethodOverrideMode = "DELETE" | "ALL" | "OFF";
@@ -216,14 +255,8 @@ request.interceptors.response.use(
         }
 
         if (data?.err_code === 'LOGIN_CONFLICT') {
-          message.warning(data.err || '您已在其他地方登录，请重新登录');
-          Cookies.remove("access_token");
-          Cookies.remove("refresh_token");
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-          setTimeout(() => {
-            location.href = combineLoginURL();
-          }, 1000);
+          refreshTokenPromise = null;
+          redirectToLoginOnce(data.err || '您已在其他地方登录，请重新登录', 1000);
           throw {
             name: 'LOGIN_CONFLICT',
             message: '',
@@ -233,15 +266,21 @@ request.interceptors.response.use(
           };
         }
 
-        if (response.url.indexOf("/api/takin/auth/refresh") > 0) {
-          Cookies.remove("access_token");
-          Cookies.remove("refresh_token");
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-          message.warning('登录状态已过期，请重新登录');
-          setTimeout(() => {
-            location.href = combineLoginURL();
-          }, 1000);
+        if (response.url.includes('/auth/logout')) {
+          refreshTokenPromise = null;
+          clearAuthStorage();
+          throw {
+            name: 'UNAUTHORIZED',
+            message: '',
+            silence: true,
+            data,
+            response,
+          };
+        }
+
+        if (response.url.includes('/auth/refresh')) {
+          refreshTokenPromise = null;
+          redirectToLoginOnce('登录状态已过期，请重新登录', 1000);
           throw {
             name: 'UNAUTHORIZED',
             message: '',
@@ -255,56 +294,39 @@ request.interceptors.response.use(
           // 检查是否正在进行刷新请求，防止并发 401 时重复调用 refresh 接口
           if (!refreshTokenPromise) {
             // 只有第一个 401 请求会发起刷新，后续请求共享同一个 Promise
-            refreshTokenPromise = UpdateAccessToken().then((res) => {
-              // 刷新完成后必须清空缓存，否则下次 Token 过期时无法发起新的刷新
-              refreshTokenPromise = null;
-              if (res.err) {
-                // 刷新失败，清除 Token 并跳转登录页
-                Cookies.remove("access_token");
-                Cookies.remove("refresh_token");
-                localStorage.removeItem('access_token');
-                localStorage.removeItem('refresh_token');
-                message.warning('登录状态已过期，请重新登录');
-                setTimeout(() => {
-                  location.href = combineLoginURL();
-                }, 1000);
-              } else {
-                // 刷新成功，更新新的 Token 到 Cookies 和 localStorage
+            refreshTokenPromise = UpdateAccessToken()
+              .then((res) => {
+                if (!res || res.err || !res.dat?.access_token) {
+                  throw new Error(res?.err || 'REFRESH_TOKEN_FAILED');
+                }
+                // 刷新完成后必须清空缓存，否则下次 Token 过期时无法发起新的刷新
+                refreshTokenPromise = null;
                 const { access_token, refresh_token } = res.dat;
                 Cookies.set("access_token", access_token);
-                Cookies.set("refresh_token", refresh_token);
+                if (refresh_token) {
+                  Cookies.set("refresh_token", refresh_token);
+                  localStorage.setItem('refresh_token', refresh_token);
+                }
                 localStorage.setItem('access_token', access_token);
-                localStorage.setItem('refresh_token', refresh_token);
-              }
-              return res;
-            }).catch(() => {
-              // 刷新异常，清空缓存并抛出错误
-              refreshTokenPromise = null;
-              throw {
-                name: 'UNAUTHORIZED',
-                message: '',
-                silence: true,
-                data,
-                response,
-              };
-            });
+                return res;
+              })
+              .catch(() => {
+                // 无论续期返回 401/400/403/500 还是异常拒绝，统一清态、重置锁并单次幂等跳登录页
+                refreshTokenPromise = null;
+                redirectToLoginOnce('登录状态已过期，请重新登录', 1000);
+                throw {
+                  name: 'UNAUTHORIZED',
+                  message: '',
+                  silence: true,
+                  data,
+                  response,
+                };
+              });
           }
           // 所有 401 请求共享同一个刷新 Promise 的结果
           return refreshTokenPromise.then((res) => {
-            // console.log('res1111111111', res);
-            if (res.err) {
-              // 刷新失败，抛出错误中断 Promise 链
-              throw {
-                name: 'UNAUTHORIZED',
-                message: '',
-                silence: true,
-                data,
-                response,
-              };
-            }
             // 刷新成功，重新发送原始请求（带上新 Token）
             const { access_token } = res.dat;
-            // console.log('options', options);
             const newOptions = {
               ...options,
               headers: {
@@ -315,11 +337,7 @@ request.interceptors.response.use(
             return request(response.url, newOptions);
           });
         } else {
-          Cookies.remove("access_token");
-          Cookies.remove("refresh_token");
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-          location.href = combineLoginURL();
+          redirectToLoginOnce(undefined, 0);
           throw {
             name: 'UNAUTHORIZED',
             message: '',

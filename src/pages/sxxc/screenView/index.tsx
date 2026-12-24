@@ -24,6 +24,57 @@ import { Dropdown, Menu, message, Select ,Carousel } from 'antd';
 import { DownOutlined, AppstoreOutlined } from '@ant-design/icons';
 import './index.less'
 
+export function isSameOriginUrl(
+  rawUrl: string,
+  baseOrigin: string = typeof window !== 'undefined' ? window.location.origin : '',
+): boolean {
+  if (typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !baseOrigin || baseOrigin === 'null') return false;
+  if (/^www\./i.test(trimmed)) return false;
+  if (/^https?:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) return false;
+  if (!trimmed.startsWith('/') && !/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed, baseOrigin);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.origin === baseOrigin
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function resolveScreenUrl(
+  rawCode: string,
+  baseUrl: string,
+  accessToken?: string,
+  baseOrigin: string = typeof window !== 'undefined' ? window.location.origin : '',
+): { targetUrl: string; shouldPostToken: boolean } {
+  const code = typeof rawCode === 'string' ? rawCode : '';
+  if (
+    code.startsWith('http') ||
+    code.startsWith('https') ||
+    code.startsWith('www.') ||
+    code.startsWith('//')
+  ) {
+    if (isSameOriginUrl(code, baseOrigin)) {
+      const targetUrl = accessToken
+        ? (code.includes('?')
+            ? `${code}&token=${encodeURIComponent(accessToken)}`
+            : `${code}?token=${encodeURIComponent(accessToken)}`)
+        : code;
+      return { targetUrl, shouldPostToken: Boolean(accessToken) };
+    }
+    // 跨域外部地址：严禁拼接 access_token，严禁通过 postMessage 传递 Token
+    return { targetUrl: code, shouldPostToken: false };
+  }
+  return {
+    targetUrl: `${baseUrl}?code=${code}`,
+    shouldPostToken: false,
+  };
+}
+
 export default function ScreenView() {
   // const origin = window.location.origin
   const history = useHistory();
@@ -44,12 +95,20 @@ export default function ScreenView() {
   // console.log('url', url);
   const token = Cookies.get('access_token')
   
-  const carouselRef:any = useRef(null);
-  const sendToken = window.onload = function () {
-    var iframe: any = document.getElementById('logFrame');
-    iframe.onload = function () {
-      iframe.contentWindow.postMessage({ token: token }, '*');
-    };
+  const carouselRef: any = useRef(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const shouldPostTokenRef = useRef<boolean>(false);
+
+  const handleIframeLoad = () => {
+    if (
+      !shouldPostTokenRef.current ||
+      !token ||
+      !url ||
+      !isSameOriginUrl(url, window.location.origin)
+    ) {
+      return;
+    }
+    iframeRef.current?.contentWindow?.postMessage({ token }, window.location.origin);
   };
 
   const goBoard = ({ key }) => {
@@ -77,78 +136,31 @@ export default function ScreenView() {
       }
     })
   }
-  // 下拉切换
-  // const changeScreen = ({ key }) => {
-  //   // console.log(`selected ${key}`);
-  //   let code = screenList.find(item => item.id == key).config
-  //   // console.log(code);
-  //   if (code.startsWith('http') || code.startsWith('https') || code.startsWith('www.')) {
-  //     if (code.includes('?')) {
-  //       let code1 = code + `&token=${token}`
-  //       setUrl(code1)
-  //     } else {
-  //       let code1 = code + `?token=${token}`
-  //       setUrl(code1)
-  //     }
-  //     sendToken()
-  //   } else {
-  //     const screenUrl = `${baseUrl}?code=${code}`
-  //     setUrl(screenUrl)
-  //     // sendToken()
-  //   }
-  // }
   // tab切换
   const handleClick = (item) => {
-    let code = item.config
+    let code = item.config || '';
     // 跳转新窗口
     if (item.displayType && item.displayType == '2') {
-      if (code.startsWith('http') || code.startsWith('https') || code.startsWith('www.')) {
-        window.open(code, '_blank');
+      if (code.startsWith('http') || code.startsWith('https') || code.startsWith('www.') || code.startsWith('//')) {
+        window.open(code, '_blank', 'noopener,noreferrer');
       } else {
         window.open(`${baseUrl}?code=${code}`, '_blank');
       }
     } else {
-      setActiveColor(item.id)
-      if (code.startsWith('http') || code.startsWith('https') || code.startsWith('www.')) {
-        if (code.includes('?')) {
-          let code1 = code + `&token=${token}`
-          setUrl(code1)
-          urls.forEach((url, index) => {
-            const code2 = url['config']
-            if(code2 == code){
-              if(carouselRef.current){
-                carouselRef.current.goTo(index);
-              }
-            }
-          })
-        } else {
-          let code1 = code + `?token=${token}`
-          setUrl(code1)
-          urls.forEach((url, index) => {
-            const code2 = url['config']
-            if(code2 == code){
-              if(carouselRef.current){
-                carouselRef.current.goTo(index);
-              }
-            }
-          })
-        }
-        sendToken()
-      } else {
-        const screenUrl = `${baseUrl}?code=${code}`
-        setUrl(screenUrl)
-        urls.forEach((url, index) => {
-            const code2 = url['config']
-            if(code2 == code){
-              if(carouselRef.current){
-                carouselRef.current.goTo(index);
-              }
-            }
-          })
-        // sendToken()
+      setActiveColor(item.id);
+      const { targetUrl, shouldPostToken } = resolveScreenUrl(code, baseUrl, token);
+      shouldPostTokenRef.current = shouldPostToken;
+      setUrl(targetUrl);
+      if (Array.isArray(urls)) {
+        urls.forEach((urlItem, index) => {
+          const code2 = urlItem['config'];
+          if (code2 == code && carouselRef.current) {
+            carouselRef.current.goTo(index);
+          }
+        });
       }
     }
-  }
+  };
   const MyStyle = (styleString) => {
     // 将样式字符串转换为样式对象
     const styleObject = styleString.split(';').reduce((style, declaration) => {
@@ -202,22 +214,10 @@ export default function ScreenView() {
         // tab页
         setActiveColor(tabList[0].id)
         // code值
-        const code = tabList[0]['config']
-        // 外部链接
-        if (code.startsWith('http') || code.startsWith('https') || code.startsWith('www.')) {
-          if (code.includes('?')) {
-            let code1 = code + `&token=${token}`
-            setUrl(code1)
-          } else {
-            let code1 = code + `?token=${token}`
-            setUrl(code1)
-          }
-          sendToken()
-        } else {
-          const screenUrl = `${baseUrl}?code=${code}`
-          setUrl(screenUrl)
-          // sendToken()
-        }
+        const code = tabList[0]['config'] || '';
+        const { targetUrl, shouldPostToken } = resolveScreenUrl(code, baseUrl, token);
+        shouldPostTokenRef.current = shouldPostToken;
+        setUrl(targetUrl);
         const urlss:any = []
         res.dat.list.forEach(d => {
           const code = d['config']
@@ -300,7 +300,7 @@ export default function ScreenView() {
               return <iframe  className='logFrame' key={index} src={item.screenUrl} sandbox="allow-top-navigation allow-forms allow-popups allow-same-origin allow-scripts"></iframe>
             })
           }
-        </Carousel> : <iframe id="logFrame" src={url} sandbox="allow-top-navigation allow-forms allow-popups allow-same-origin allow-scripts"></iframe>
+        </Carousel> : <iframe id="logFrame" ref={iframeRef} src={url} onLoad={handleIframeLoad} sandbox="allow-top-navigation allow-forms allow-popups allow-same-origin allow-scripts"></iframe>
         }
       </div>
     </div>
