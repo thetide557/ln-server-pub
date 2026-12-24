@@ -32,7 +32,6 @@ import { initTheme, normalizeLogoUrl } from '@/App';
 import { getBigScreen, getBigScreen2 } from '@/services/sxxc/bigScreen';
 import { getBusiGroups } from '@/services/common';
 import Cookies from 'js-cookie';
-import { aesEncrypt, aesDecrypt } from '@/utils/aes';
 // N33 批 F：登录成功后的站内回跳（照上游 `ee48e701:src/pages/login/index.tsx:189`）
 import { goAfterLogin } from './redirect';
 
@@ -75,24 +74,20 @@ export default function LoginNormal() {
   useSsoWay();
 
   useEffect(() => {
-    // 从 localStorage 中读取用户的登录信息
+    // 主动清理历史残留的本地口令密文，仅保留用户名记忆
+    localStorage.removeItem('password');
+    localStorage.removeItem('passwordLdap');
     const username = localStorage.getItem('username');
-    const password = aesDecrypt(localStorage.getItem('password') || '');
     const remember = localStorage.getItem('remember') === 'true';
-
-
 
     if (username) {
       form.setFieldsValue({
         username,
       });
     }
-    // 如果记住密码，则填充表单
-    if (remember && password) {
+    if (remember) {
       form.setFieldsValue({
-        // username,
-        password,
-        remember
+        remember,
       });
     }
     // 更新记住密码的状态
@@ -148,10 +143,11 @@ export default function LoginNormal() {
   const login = async () => {
     setLoading(true)
     let { username, password, verifyvalue } = form.getFieldsValue();
-    // 将用户的登录信息存储到 localStorage 中
+    // 仅存储用户名与记住偏好，严禁将口令（含静态密钥加密口令）落盘 localStorage
     localStorage.setItem('username', username);
-    localStorage.setItem('password', aesEncrypt(password));
     localStorage.setItem('remember', remember ? 'true' : 'false');
+    localStorage.removeItem('password');
+    localStorage.removeItem('passwordLdap');
     // const rsaConf = await getRSAConfig();
     // const {
     //   dat: { OpenRSA, RSAPublicKey },
@@ -159,6 +155,8 @@ export default function LoginNormal() {
     // const authPassWord = OpenRSA ? RsaEncry(password, RSAPublicKey) : password;
     authLogin(username, password, captchaidRef.current!, verifyvalue)
       .then((res) => {
+        localStorage.removeItem('password');
+        localStorage.removeItem('passwordLdap');
         const { dat, err } = res;
         const { access_token, refresh_token } = dat;
         Cookies.set('access_token', access_token);
