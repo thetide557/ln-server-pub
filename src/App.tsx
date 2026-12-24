@@ -34,6 +34,7 @@ import { getBusiGroups, getDatasourceBriefList, getMenuPerm } from '@/services/c
 import { getLicense } from '@/components/AdvancedWrap';
 import { getVersions } from '@/components/pageLayout/Version/services';
 import Content from './routers';
+import ProtectedRoute from './routers/ProtectedRoute';
 import { getSystemTheme } from '@/services/login';
 // @ts-ignore
 import useIsPlus from 'plus:/components/useIsPlus';
@@ -140,8 +141,9 @@ export const normalizeLogoUrl = (val?: string) => {
   }
   return val;
 };
-// 可以匿名访问的路由 TODO: job-task output 应该也可以匿名访问
+// 可以匿名访问的路由
 const anonymousRoutes = ['/login', '/callback', '/chart', '/dashboards/share/'];
+const ENABLE_IBEX = import.meta.env.VITE_ENABLE_IBEX === 'true';
 // 判断是否是匿名访问的路由
 const anonymous = _.some(anonymousRoutes, (route) => window.location.pathname.startsWith(route));
 // 初始化数据 context
@@ -415,8 +417,24 @@ function App() {
           <AiChatProvider>
           <Router>
             <Switch>
-              <Route exact path='/job-task/:busiId/output/:taskId/:outputType' component={TaskOutput} />
-              <Route exact path='/job-task/:busiId/output/:taskId/:host/:outputType' component={TaskHostOutput} />
+              {ENABLE_IBEX && [
+                <ProtectedRoute
+                  key='job-task-output'
+                  exact
+                  path='/job-task/:busiId/output/:taskId/:outputType'
+                  enabled={ENABLE_IBEX}
+                  requiredPerm='/job-tasks'
+                  component={TaskOutput}
+                />,
+                <ProtectedRoute
+                  key='job-task-host-output'
+                  exact
+                  path='/job-task/:busiId/output/:taskId/:host/:outputType'
+                  enabled={ENABLE_IBEX}
+                  requiredPerm='/job-tasks'
+                  component={TaskHostOutput}
+                />,
+              ]}
               <>
                 {/* <LayoutXH /> */}
                 <TopMenu></TopMenu>
