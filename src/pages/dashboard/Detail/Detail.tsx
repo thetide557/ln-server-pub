@@ -60,6 +60,9 @@ interface IProps {
   builtinParams?: any;
   isHome?: boolean;
   onLoaded?: (dashboard: Dashboard['configs']) => boolean;
+  headerLeadingActions?: React.ReactNode;
+  hideGoBack?: boolean;
+  hideGoList?: boolean;
 }
 
 export const dashboardTimeCacheKey = 'dashboard-timeRangePicker-value';
@@ -70,6 +73,12 @@ const fetchDashboard = ({ id, builtinParams }) => {
   return getDashboard(id);
 };
 const builtinParamsToID = (builtinParams) => {
+  if (typeof builtinParams === 'number' || typeof builtinParams === 'string') {
+    return String(builtinParams);
+  }
+  if (builtinParams?.__uuid__) {
+    return String(builtinParams.__uuid__);
+  }
   return `${builtinParams['__built-in-cate']}_${builtinParams['__built-in-name']}`;
 };
 /**

@@ -54,6 +54,8 @@ import Line from './Line';
 import TimeSeriesN from './TimeSeriesN';
 import GaugeN from './GaugeN';
 import Topo from './Topo';
+import BarChart from './BarChart';
+import TableNGCompat from './TableNGCompat';
 
 interface IProps {
   datasourceValue?: number; // 全局数据源，如 values.datasourceValue 未设置则用全局数据源
@@ -126,6 +128,9 @@ function index(props: IProps) {
     line: () => <Line {...subProps} themeMode={themeMode}></Line>,
     gaugeN: () => <GaugeN {...subProps} themeMode={themeMode}></GaugeN>,
     topo: () => <Topo {...subProps} themeMode={themeMode}></Topo>,
+    barchart: () => <BarChart {...subProps} themeMode={themeMode} isPreview={isPreview} />,
+    barChart: () => <BarChart {...subProps} themeMode={themeMode} isPreview={isPreview} />,
+    tableNG: () => <TableNGCompat {...subProps} themeMode={themeMode} />,
   };
 
   return (
