@@ -17,6 +17,7 @@
 import React from 'react';
 import { Form, Input, Button, message } from 'antd';
 import { UpdatePwd } from '@/services/login';
+import { encryptTransitPassword } from '@/utils/transitCrypto';
 import { useTranslation } from 'react-i18next';
 
 export default function ChangePassword() {
@@ -44,9 +45,13 @@ export default function ChangePassword() {
     return Promise.reject('密码必须大于12位，并且包含大写字母、小写字母、数字和符号中的任意3种');
   };
 
-  const modifyPassword = () => {
+  const modifyPassword = async () => {
     const { oldpass, newpass } = form.getFieldsValue();
-    UpdatePwd(oldpass, newpass).then(() => {
+    const [encOld, encNew] = await Promise.all([
+      encryptTransitPassword(oldpass),
+      encryptTransitPassword(newpass),
+    ]);
+    UpdatePwd(encOld, encNew).then(() => {
       message.success('密码修改成功');
     });
   };

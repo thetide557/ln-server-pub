@@ -26,6 +26,11 @@ import { Link } from 'react-router-dom';
 import { getOrganizationTree } from '@/services/assets';
 import moment from 'moment';
 import { timestampToCST } from "@/utils/day";
+import {
+  buildClearSecrets,
+  getWriteOnlyPlaceholder,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 
 const { Option } = Select;
 const UserForm = React.forwardRef<ReactNode, UserAndPasswordFormProps>((props, ref) => {
@@ -39,9 +44,13 @@ const UserForm = React.forwardRef<ReactNode, UserAndPasswordFormProps>((props, r
 
 
   const [treeData, setTreeData] = useState<any[]>();
+  const [rawUserRecord, setRawUserRecord] = useState<any>();
+  const [clearContactsMap, setClearContactsMap] = useState<Record<string, boolean>>({});
 
   useImperativeHandle(ref, () => ({
     form: form,
+    getClearSecrets: (contactsObj?: Record<string, string>) =>
+      buildClearSecrets(clearContactsMap, { contacts: contactsObj || {} }),
   }));
   useEffect(() => {
     if (userId) {
@@ -73,15 +82,27 @@ const UserForm = React.forwardRef<ReactNode, UserAndPasswordFormProps>((props, r
 
   const getUserInfoDetail = (id: string) => {
     getUserInfo(id).then((data: User) => {
+      setRawUserRecord(data);
+      setClearContactsMap({});
       let contacts: Array<Contacts> = [];
+      const seenKeys = new Set<string>();
 
       if (data.contacts) {
         Object.keys(data.contacts).forEach((item: string) => {
+          seenKeys.add(item);
           let val: Contacts = {
             key: item,
             value: data.contacts[item],
           };
           contacts.push(val);
+        });
+      }
+      if (Array.isArray((data as any).configured_contacts)) {
+        (data as any).configured_contacts.forEach((ck: string) => {
+          if (!seenKeys.has(ck)) {
+            seenKeys.add(ck);
+            contacts.push({ key: ck, value: '' });
+          }
         });
       }
       data.lock_enabled = data.lock_enabled === 1 ? true : false;
@@ -447,21 +468,55 @@ const UserForm = React.forwardRef<ReactNode, UserAndPasswordFormProps>((props, r
                     </Select>
                   </Form.Item>
                   <Form.Item
-                    {...restField}
-                    style={{
-                      width: '170px',
-                    }}
-                    name={[name, 'value']}
-                    rules={[
-                      {
-                        required: true,
-                        message: '是必选/必填项',
-                      },
-                    ]}
+                    noStyle
+                    shouldUpdate={(prevVals, curVals) =>
+                      _.get(prevVals, ['contacts', name, 'key']) !== _.get(curVals, ['contacts', name, 'key'])
+                    }
                   >
-                    <Input />
+                    {({ getFieldValue }) => {
+                      const rowKey = getFieldValue(['contacts', name, 'key']);
+                      const dotPath = rowKey ? `contacts.${rowKey}` : '';
+                      const isConfigured = Boolean(
+                        rowKey && isSecretConfigured(rawUserRecord, [dotPath, rowKey]),
+                      );
+                      const isCleared = Boolean(dotPath && clearContactsMap[dotPath]);
+                      return (
+                        <Form.Item
+                          {...restField}
+                          style={{
+                            width: '170px',
+                          }}
+                          name={[name, 'value']}
+                          rules={[
+                            {
+                              required: !isConfigured || isCleared,
+                              message: '是必选/必填项',
+                            },
+                          ]}
+                        >
+                          <Input
+                            placeholder={getWriteOnlyPlaceholder({
+                              isConfigured,
+                              isCleared,
+                            })}
+                          />
+                        </Form.Item>
+                      );
+                    }}
                   </Form.Item>
-                  <MinusCircleOutlined className='control-icon-normal' onClick={() => remove(name)} />
+                  <MinusCircleOutlined
+                    className='control-icon-normal'
+                    onClick={() => {
+                      const removedKey = form.getFieldValue(['contacts', name, 'key']);
+                      if (removedKey && isSecretConfigured(rawUserRecord, [`contacts.${removedKey}`, removedKey])) {
+                        setClearContactsMap((prev) => ({
+                          ...prev,
+                          [`contacts.${removedKey}`]: true,
+                        }));
+                      }
+                      remove(name);
+                    }}
+                  />
                 </Space>
               ))}
               <PlusCircleOutlined style={{ padding: '0 5px' }} className='control-icon-normal' onClick={() => add()} />

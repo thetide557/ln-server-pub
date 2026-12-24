@@ -27,6 +27,11 @@ import type { UploadChangeParam } from 'antd/es/upload';
 import { getMyPortrait } from '@/services/log_set';
 import type { RcFile, UploadFile, UploadProps } from 'antd/es/upload/interface';
 import Cookies from 'js-cookie';
+import {
+  buildClearSecrets,
+  getWriteOnlyPlaceholder,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 const { confirm } = Modal;
 const { Option } = Select;
 export default function Info() {
@@ -39,13 +44,23 @@ export default function Info() {
   const [customAvatar, setCustomAvatar] = useState('');
   const [imageUrl, setImageUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [clearContactsMap, setClearContactsMap] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const { id, nickname, email, phone, contacts, portrait } = profile;
+    const mergedContacts: Record<string, string> = { ...(contacts || {}) };
+    if (Array.isArray((profile as any)?.configured_contacts)) {
+      (profile as any).configured_contacts.forEach((ck: string) => {
+        if (!(ck in mergedContacts)) {
+          mergedContacts[ck] = '';
+        }
+      });
+    }
+    setClearContactsMap({});
     form.setFieldsValue({
       nickname,
       email,
       phone,
-      contacts,
+      contacts: mergedContacts,
     });
     if (portrait?.startsWith('http')) {
       setCustomAvatar(portrait);
@@ -128,20 +143,29 @@ export default function Info() {
 
     for (let key in contacts) {
       if (!contacts[key]) {
-        delete contacts[key];
+        const dotPath = `contacts.${key}`;
+        const isConfigured = isSecretConfigured(profile, [dotPath, key]);
+        if (isConfigured && !clearContactsMap[dotPath]) {
+          contacts[key] = '';
+        } else {
+          delete contacts[key];
+        }
       }
     }
 
-    const newData = {
+    const clearSecrets = buildClearSecrets(clearContactsMap, { contacts });
+    const newData: any = {
       ...profile,
       portrait: customAvatar || selectAvatar,
       nickname,
       email,
       phone,
       contacts,
+      ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
     };
 
     UpdateProfile(newData).then(() => {
+      setClearContactsMap({});
       setProfile(newData);
       message.success(t('common:success.modify'));
     });
@@ -244,21 +268,63 @@ export default function Info() {
             </Form.Item>
            
 
-            {profile.contacts &&
-              Object.keys(profile.contacts)
-                .sort()
-                .map((key, i) => {
-                  let contact = contactsList.find((item) => item.key === key);
-                  return (
-                    <div key={i}>
-                      {contact ? (
-                        <Form.Item label={contact.label + '：'} name={['contacts', key]} key={i}>
-                          <Input />
-                        </Form.Item>
-                      ) : null}
-                    </div>
-                  );
-                })}
+            {(() => {
+              const allContactKeys = Array.from(
+                new Set([
+                  ...Object.keys(profile.contacts || {}),
+                  ...(Array.isArray((profile as any)?.configured_contacts)
+                    ? (profile as any).configured_contacts
+                    : []),
+                ]),
+              ).sort();
+              return allContactKeys.map((key, i) => {
+                const contact = contactsList.find((item) => item.key === key);
+                if (!contact) return null;
+                const dotPath = `contacts.${key}`;
+                const isConfigured = isSecretConfigured(profile, [dotPath, key]);
+                const isCleared = Boolean(clearContactsMap[dotPath]);
+                return (
+                  <div key={key || i}>
+                    <Form.Item
+                      label={
+                        <span>
+                          {contact.label}：
+                          {isConfigured && (
+                            <Button
+                              type='link'
+                              size='small'
+                              style={{ padding: '0 4px', fontSize: 12 }}
+                              onClick={() => {
+                                const nextCleared = !isCleared;
+                                setClearContactsMap((prev) => ({
+                                  ...prev,
+                                  [dotPath]: nextCleared,
+                                }));
+                                if (nextCleared) {
+                                  form.setFields([{ name: ['contacts', key], value: '' }]);
+                                }
+                              }}
+                            >
+                              {isCleared ? '撤销清空' : '清空已存凭据'}
+                            </Button>
+                          )}
+                        </span>
+                      }
+                      name={['contacts', key]}
+                    >
+                      {isConfigured ? (
+                        <Input.Password
+                          autoComplete='new-password'
+                          placeholder={getWriteOnlyPlaceholder({ isConfigured, isCleared })}
+                        />
+                      ) : (
+                        <Input />
+                      )}
+                    </Form.Item>
+                  </div>
+                );
+              });
+            })()}
             <Form.Item>
               <Button type='primary' onClick={handleSubmit}>
                 {t('save')}

@@ -1,22 +1,63 @@
 import React from 'react';
-import { Form, Row, Col, Input, Select, Switch, InputNumber, Button, Collapse } from 'antd';
+import { Alert, Form, Row, Col, Input, Select, Switch, InputNumber, Button, Collapse } from 'antd';
 import { FormInstance } from 'antd/es/form';
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 
 import { SIZE } from '@/utils/constant';
+import {
+  LLM_ENDPOINT_CHANGED_REENTER_HINT,
+  buildWriteOnlyPasswordRules,
+  getWriteOnlyPlaceholder,
+  hasEndpointChanged,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 
 import { NS } from '../constants';
+import type { Item } from '../types';
 import './style.less';
 
 interface Props {
   form: FormInstance;
   isSystemConfig?: boolean;
+  initialRecord?: Item;
+  clearSecretsMap?: Record<string, boolean>;
+  onToggleClearSecret?: (dotPath: string, force?: boolean) => void;
 }
 
 export default function FormCpt(props: Props) {
   const { t } = useTranslation(NS);
-  const { form } = props;
+  const { form, initialRecord, clearSecretsMap = {}, onToggleClearSecret } = props;
+  const isEditMode = Boolean(initialRecord);
+  const isApiKeyConfigured = Boolean(isEditMode && isSecretConfigured(initialRecord, 'api_key'));
+  const isApiKeyCleared = Boolean(clearSecretsMap['api_key']);
+  const isProxyConfigured = Boolean(isEditMode && isSecretConfigured(initialRecord, 'extra_config.proxy'));
+  const isProxyCleared = Boolean(clearSecretsMap['extra_config.proxy']);
+
+  const renderClearLink = (dotPath: string, fieldPath: string | (string | number)[], configured: boolean) => {
+    if (!configured || !onToggleClearSecret) return null;
+    const cleared = Boolean(clearSecretsMap[dotPath]);
+    return (
+      <Button
+        type='link'
+        size='small'
+        style={{ padding: '0 4px', height: 'auto', fontSize: 12 }}
+        onClick={(e) => {
+          e.preventDefault();
+          const nextCleared = !cleared;
+          onToggleClearSecret(dotPath, nextCleared);
+          if (nextCleared) {
+            form.setFields([{ name: fieldPath, value: '' }]);
+          }
+          Promise.resolve().then(() => {
+            form.validateFields([fieldPath]).catch(() => {});
+          });
+        }}
+      >
+        {cleared ? '撤销清空' : '清空已存凭据'}
+      </Button>
+    );
+  };
 
   return (
     <Form form={form} layout='vertical'>
@@ -71,8 +112,58 @@ export default function FormCpt(props: Props) {
         <Form.Item label={t('form.api_url')} name='api_url' rules={[{ required: true }]}>
           <Input placeholder={t('form.api_url_placeholder')} />
         </Form.Item>
-        <Form.Item label={t('form.api_key')} name='api_key' rules={[{ required: true }]}>
-          <Input.Password />
+        {isApiKeyConfigured && (
+          <Form.Item noStyle shouldUpdate>
+            {({ getFieldValue }) => {
+              const curApiKey = getFieldValue('api_key');
+              if (typeof curApiKey === 'string' && curApiKey.trim() !== '') {
+                return null;
+              }
+              const endpointChanged = hasEndpointChanged(
+                {
+                  api_url: initialRecord?.api_url,
+                  proxy: initialRecord?.extra_config?.proxy,
+                },
+                {
+                  api_url: getFieldValue('api_url'),
+                  proxy: getFieldValue(['extra_config', 'proxy']),
+                },
+              );
+              if (!endpointChanged) {
+                return null;
+              }
+              return (
+                <Alert
+                  type='warning'
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  message={LLM_ENDPOINT_CHANGED_REENTER_HINT}
+                />
+              );
+            }}
+          </Form.Item>
+        )}
+        <Form.Item
+          label={
+            <span>
+              {t('form.api_key')}
+              {renderClearLink('api_key', 'api_key', isApiKeyConfigured)}
+            </span>
+          }
+          name='api_key'
+          rules={buildWriteOnlyPasswordRules({
+            required: true,
+            isConfigured: isApiKeyConfigured,
+            isCleared: isApiKeyCleared,
+          })}
+        >
+          <Input.Password
+            autoComplete='new-password'
+            placeholder={getWriteOnlyPlaceholder({
+              isConfigured: isApiKeyConfigured,
+              isCleared: isApiKeyCleared,
+            })}
+          />
         </Form.Item>
         <Collapse ghost className='llmconfig-form-collapse'>
           <Collapse.Panel key='advanced' header={t('form.advanced_settings')} forceRender>
@@ -88,8 +179,23 @@ export default function FormCpt(props: Props) {
                 </Form.Item>
               </Col>
             </Row>
-            <Form.Item label={t('form.proxy')} tooltip={t('form.proxy_tip')} name={['extra_config', 'proxy']}>
-              <Input placeholder={t('form.proxy_placeholder')} />
+            <Form.Item
+              label={
+                <span>
+                  {t('form.proxy')}
+                  {renderClearLink('extra_config.proxy', ['extra_config', 'proxy'], isProxyConfigured)}
+                </span>
+              }
+              tooltip={t('form.proxy_tip')}
+              name={['extra_config', 'proxy']}
+            >
+              <Input
+                placeholder={getWriteOnlyPlaceholder({
+                  isConfigured: isProxyConfigured,
+                  isCleared: isProxyCleared,
+                  defaultPlaceholder: t('form.proxy_placeholder'),
+                })}
+              />
             </Form.Item>
             <Form.Item label={t('form.custom_headers')}>
               <Form.List name={['extra_config', 'custom_headers']}>
@@ -105,14 +211,52 @@ export default function FormCpt(props: Props) {
                               </Form.Item>
                             </Col>
                             <Col span={12}>
-                              <Form.Item {...restField} name={[name, 'value']} rules={[{ required: true, message: '' }]}>
-                                <Input placeholder={t('form.custom_headers_value')} />
+                              <Form.Item noStyle shouldUpdate>
+                                {({ getFieldValue }) => {
+                                  const hdrKey = getFieldValue(['extra_config', 'custom_headers', name, 'key']);
+                                  const hdrDotPath = hdrKey ? `extra_config.custom_headers.${hdrKey}` : '';
+                                  const hdrConfigured = Boolean(
+                                    isEditMode && hdrDotPath && isSecretConfigured(initialRecord, hdrDotPath),
+                                  );
+                                  const hdrCleared = Boolean(hdrDotPath && clearSecretsMap[hdrDotPath]);
+                                  return (
+                                    <Form.Item
+                                      {...restField}
+                                      name={[name, 'value']}
+                                      rules={buildWriteOnlyPasswordRules({
+                                        required: true,
+                                        isConfigured: hdrConfigured,
+                                        isCleared: hdrCleared,
+                                        requiredMessage: '',
+                                      })}
+                                    >
+                                      <Input
+                                        placeholder={getWriteOnlyPlaceholder({
+                                          isConfigured: hdrConfigured,
+                                          isCleared: hdrCleared,
+                                          defaultPlaceholder: t('form.custom_headers_value'),
+                                        })}
+                                      />
+                                    </Form.Item>
+                                  );
+                                }}
                               </Form.Item>
                             </Col>
                           </Row>
                         </Col>
                         <Col flex='none'>
-                          <Button type='text' onClick={() => remove(name)} icon={<MinusCircleOutlined />} />
+                          <Button
+                            type='text'
+                            onClick={() => {
+                              const hdrKey = form.getFieldValue(['extra_config', 'custom_headers', name, 'key']);
+                              const hdrDotPath = hdrKey ? `extra_config.custom_headers.${hdrKey}` : '';
+                              if (isEditMode && hdrDotPath && isSecretConfigured(initialRecord, hdrDotPath)) {
+                                onToggleClearSecret?.(hdrDotPath, true);
+                              }
+                              remove(name);
+                            }}
+                            icon={<MinusCircleOutlined />}
+                          />
                         </Col>
                       </Row>
                     ))}

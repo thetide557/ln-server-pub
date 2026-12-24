@@ -1,6 +1,15 @@
 import React from 'react';
 import { Input, Form, Row, Col } from 'antd';
 import { useTranslation } from 'react-i18next';
+import {
+  buildWriteOnlyPasswordRules,
+  getWriteOnlyPlaceholder,
+} from '@/utils/writeOnlySecret';
+import {
+  DatasourceClearSecretButton,
+  DatasourceEndpointChangeAlert,
+  useDatasourceWriteOnly,
+} from '@/pages/datasource/writeOnlyContext';
 
 /**
  * N33 批 A-4（B-5）加了两个可选开关，默认都不开——不传就和改之前一字不差。
@@ -25,15 +34,33 @@ export default function BasicAuth(props: IProps = {}) {
   const { t } = useTranslation('datasourceManage');
   const { required, pairRequired } = props;
   const form = Form.useFormInstance();
+  const { isPathConfigured, isPathCleared } = useDatasourceWriteOnly();
+  const secretDotPath = 'auth.basic_auth_password';
+  const candidatePaths = [secretDotPath, 'settings.tdengine.token'];
+  const isConfigured = isPathConfigured(candidatePaths);
+  const isCleared = isPathCleared(secretDotPath);
 
-  /** 成对校验：读另一个框的值，对方有值而自己空着就拦住 */
-  const pairRule = (otherName: string[]) => ({
+  /** 成对校验：读另一个框的值，对方有值而自己空着就拦住（Write-Only 编辑态已存密码且未标记清空时放行） */
+  const userPairRule = () => ({
     validator: (_rule: any, value: any) => {
       if (!pairRequired) {
         return Promise.resolve();
       }
-      const otherValue = form.getFieldValue(otherName);
-      if (!value && otherValue) {
+      const pwdValue = form.getFieldValue(['auth', 'basic_auth_password']);
+      if (!value && (pwdValue || (isConfigured && !isCleared))) {
+        return Promise.reject(new Error(t('form.basic_auth_pair_required')));
+      }
+      return Promise.resolve();
+    },
+  });
+
+  const passwordPairRule = () => ({
+    validator: (_rule: any, value: any) => {
+      if (!pairRequired || (isConfigured && !isCleared)) {
+        return Promise.resolve();
+      }
+      const userValue = form.getFieldValue(['auth', 'basic_auth_user']);
+      if (!value && userValue) {
         return Promise.reject(new Error(t('form.basic_auth_pair_required')));
       }
       return Promise.resolve();
@@ -43,25 +70,50 @@ export default function BasicAuth(props: IProps = {}) {
   return (
     <>
       <div className='page-title'>{t('form.auth')}</div>
+      <DatasourceEndpointChangeAlert
+        endpointPaths={[
+          ['http', 'url'],
+          ['http', 'urls'],
+        ]}
+        secretFieldPath={['auth', 'basic_auth_password']}
+        candidateSecretPaths={candidatePaths}
+      />
       <Row gutter={16}>
         <Col flex={'1'}>
           <Form.Item
             label={t('form.username')}
             name={['auth', 'basic_auth_user']}
             dependencies={pairRequired ? [['auth', 'basic_auth_password']] : undefined}
-            rules={[{ required: !!required }, pairRule(['auth', 'basic_auth_password'])]}
+            rules={[{ required: !!required }, userPairRule()]}
           >
             <Input autoComplete='off' />
           </Form.Item>
         </Col>
         <Col flex={'1'}>
           <Form.Item
-            label={t('form.password')}
+            label={
+              <span>
+                {t('form.password')}
+                <DatasourceClearSecretButton
+                  dotPath={secretDotPath}
+                  candidatePaths={candidatePaths}
+                  fieldNamePath={['auth', 'basic_auth_password']}
+                />
+              </span>
+            }
             name={['auth', 'basic_auth_password']}
             dependencies={pairRequired ? [['auth', 'basic_auth_user']] : undefined}
-            rules={[{ required: !!required }, pairRule(['auth', 'basic_auth_user'])]}
+            rules={buildWriteOnlyPasswordRules({
+              required: !!required,
+              isConfigured,
+              isCleared,
+              extraRules: [passwordPairRule()],
+            })}
           >
-            <Input.Password autoComplete='new-password' />
+            <Input.Password
+              autoComplete='new-password'
+              placeholder={getWriteOnlyPlaceholder({ isConfigured, isCleared })}
+            />
           </Form.Item>
         </Col>
       </Row>

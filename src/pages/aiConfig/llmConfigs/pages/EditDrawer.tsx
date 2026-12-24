@@ -8,6 +8,7 @@ import { getItem, putItem, testConnection } from '../services';
 import type { Item } from '../types';
 import FormCpt from './Form';
 import { adjustFormValues, adjustSubmitValues } from '../utils/adjustFormValues';
+import { buildClearSecrets } from '@/utils/writeOnlySecret';
 
 interface Props {
   id?: number;
@@ -22,7 +23,18 @@ export default function EditDrawer(props: Props) {
   const { visible, onOk, onClose, id } = props;
   const [form] = Form.useForm();
   const [item, setItem] = useState<Item>();
+  const [clearSecretsMap, setClearSecretsMap] = useState<Record<string, boolean>>({});
   const isSystemConfig = item?.created_by === 'system';
+
+  const handleToggleClearSecret = (dotPath: string, force?: boolean) => {
+    setClearSecretsMap((prev) => {
+      const nextVal = typeof force === 'boolean' ? force : !prev[dotPath];
+      return {
+        ...prev,
+        [dotPath]: nextVal,
+      };
+    });
+  };
 
   const { loading } = useRequest(
     () => {
@@ -36,6 +48,7 @@ export default function EditDrawer(props: Props) {
       onSuccess(data) {
         if (data) {
           setItem(data);
+          setClearSecretsMap({});
           form.resetFields();
           form.setFieldsValue(adjustFormValues(data));
         }
@@ -50,6 +63,7 @@ export default function EditDrawer(props: Props) {
       form.resetFields();
       setTestLoading(false);
       setItem(undefined);
+      setClearSecretsMap({});
     }
   }, [visible, form]);
 
@@ -68,7 +82,13 @@ export default function EditDrawer(props: Props) {
             onClick={() => {
               form.validateFields().then((values) => {
                 setTestLoading(true);
-                testConnection(adjustSubmitValues(values))
+                const submitBody = adjustSubmitValues(values);
+                const clearSecrets = buildClearSecrets(clearSecretsMap, submitBody);
+                testConnection({
+                  ...(id ? { id } : {}),
+                  ...submitBody,
+                  ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
+                } as Item)
                   .then((res) => {
                     if (res.error) {
                       Modal.error({
@@ -104,7 +124,12 @@ export default function EditDrawer(props: Props) {
             onClick={() => {
               if (!id) return;
               form.validateFields().then((values) => {
-                putItem(id, adjustSubmitValues(values)).then(() => {
+                const submitBody = adjustSubmitValues(values);
+                const clearSecrets = buildClearSecrets(clearSecretsMap, submitBody);
+                putItem(id, {
+                  ...submitBody,
+                  ...(clearSecrets.length > 0 ? { clear_secrets: clearSecrets } : {}),
+                }).then(() => {
                   onOk();
                 });
               });
@@ -116,7 +141,13 @@ export default function EditDrawer(props: Props) {
       }
     >
       <Spin spinning={loading}>
-        <FormCpt form={form} isSystemConfig={isSystemConfig} />
+        <FormCpt
+          form={form}
+          isSystemConfig={isSystemConfig}
+          initialRecord={item}
+          clearSecretsMap={clearSecretsMap}
+          onToggleClearSecret={handleToggleClearSecret}
+        />
       </Spin>
     </Drawer>
   );

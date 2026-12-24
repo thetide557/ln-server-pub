@@ -1,10 +1,15 @@
-import React, { useEffect } from 'react';
-import { Form, Button, message } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Alert, Form, Button, message } from 'antd';
 import { useTranslation } from 'react-i18next';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
 import { CommonStateContext } from '@/App';
 import { getNotifyConfig, putNotifyConfig } from '../services';
+import {
+  SECRET_CONFIGURED_SENTINEL,
+  containsSecretSentinel,
+  isSecretConfigured,
+} from '@/utils/writeOnlySecret';
 
 export default function index() {
   const [form] = Form.useForm();
@@ -18,18 +23,33 @@ export default function index() {
   // 同目录 `IBEX/index.tsx:58` 也发这条 PUT，它早有自己的门（判法是「Admin 角色 或 /ibex-settings/save 权限点」），本批不动。
   const { profile } = React.useContext(CommonStateContext);
   const isAdmin = profile?.roles?.includes('Admin');
+  const [hasStoredSecret, setHasStoredSecret] = useState(false);
+  const watchedCval = Form.useWatch('cval', form);
 
   useEffect(() => {
-    getNotifyConfig('smtp_config').then((res) => {
+    getNotifyConfig('smtp_config').then((res: any) => {
+      const cval = typeof res === 'string' ? res : typeof res?.cval === 'string' ? res.cval : '';
+      const secretDetected =
+        containsSecretSentinel(cval) ||
+        (res && typeof res === 'object' && isSecretConfigured(res, ['cval', 'password', 'smtp_password']));
+      setHasStoredSecret(Boolean(secretDetected));
       form.setFieldsValue({
         ckey: 'smtp_config',
-        cval: res,
+        cval,
       });
     });
   }, []);
 
   return (
     <div>
+      {(hasStoredSecret || containsSecretSentinel(watchedCval)) && (
+        <Alert
+          type='info'
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={`当前 SMTP 凭据处于 Write-Only 零回显保护状态：保留占位符 ${SECRET_CONFIGURED_SENTINEL} 表示不修改已加密口令；若调整了邮件服务器地址或端口，请替换为真实口令后再保存。`}
+        />
+      )}
       <Form form={form} layout='vertical'>
         <Form.Item name='ckey' hidden>
           <div />

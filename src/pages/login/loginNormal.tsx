@@ -18,14 +18,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Form, Input, Button, message, Checkbox, Spin } from 'antd';
 import { useHistory, useLocation } from 'react-router-dom';
 import { PictureOutlined, UserOutlined, LockOutlined, SafetyCertificateTwoTone, LockTwoTone, IdcardTwoTone } from '@ant-design/icons';
-import { ifShowCaptcha, getCaptcha, getSsoConfig, getSystemTheme, authLogin, getRSAConfig, getDeepseektoken, authLoginMh } from '@/services/login';
+import { ifShowCaptcha, getCaptcha, getSsoConfig, getSystemTheme, authLogin, getDeepseektoken, authLoginMh } from '@/services/login';
+import { encryptTransitPassword } from '@/utils/transitCrypto';
 import './loginNormal.less';
 // import cookie from "react-cookies";
 // @ts-ignore
 import useSsoWay from 'plus:/parcels/SSOConfigs/useSsoWay';
 
 import { useTranslation } from 'react-i18next';
-import { RsaEncry } from '@/utils/rsa';
 import _ from 'lodash';
 import { useLocalStorage } from 'react-use';
 import { initTheme, normalizeLogoUrl } from '@/App';
@@ -200,12 +200,8 @@ export default function LoginNormal() {
     localStorage.setItem('remember', remember ? 'true' : 'false');
     localStorage.removeItem('password');
     localStorage.removeItem('passwordLdap');
-    // const rsaConf = await getRSAConfig();
-    // const {
-    //   dat: { OpenRSA, RSAPublicKey },
-    // } = rsaConf;
-    // const authPassWord = OpenRSA ? RsaEncry(password, RSAPublicKey) : password;
-    authLogin(username, password, captchaidRef.current!, verifyvalue)
+    const transitPassword = await encryptTransitPassword(password);
+    authLogin(username, transitPassword, captchaidRef.current!, verifyvalue)
       .then((res) => {
         localStorage.removeItem('password');
         localStorage.removeItem('passwordLdap');
@@ -220,7 +216,9 @@ export default function LoginNormal() {
         localStorage.setItem('left_asset_type', '-1');
         // 获取deepseek的toekn
         getDeepseektoken().then(res => {
-          localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+          if (res?.dat?.deepseek_token) {
+            localStorage.setItem('deepseek_token', res.dat.deepseek_token);
+          }
         })
         if (!err) {
           // N33 批 F：照上游 `ee48e701:src/pages/login/index.tsx:189` 加回跳；只跳站内路径（`redirect.ts`）
