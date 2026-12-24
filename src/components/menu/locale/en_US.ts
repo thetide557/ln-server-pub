@@ -2,6 +2,8 @@ const en_US = {
   仪表盘: 'Dashboard',
   监控仪表盘: 'Dashboard',
   内置仪表盘: 'Built-in',
+  集成中心: 'Integrations',
+  内置指标: 'Built-in Metrics',
   时序指标: 'Metrics',
   即时查询: 'Explorer',
   快捷视图: 'Quick View',

@@ -139,6 +139,22 @@ export const putDashboardTemplte = function (id, data) {
 // 以下是非仪表盘相关的接口
 
 export const getBuiltinDashboard = function (data) {
+  if (typeof data === 'number' || (typeof data === 'string' && /^\d+$/.test(data))) {
+    return request('/api/n9e/builtin-payload', {
+      method: RequestMethod.Get,
+      params: { uuid: Number(data) },
+    }).then((res) => {
+      const content = res?.dat?.content;
+      if (typeof content === 'string') {
+        try {
+          return JSON.parse(content);
+        } catch {
+          return res?.dat;
+        }
+      }
+      return res?.dat;
+    });
+  }
   return request('/api/n9e/builtin-boards-detail', {
     method: RequestMethod.Post,
     data,
