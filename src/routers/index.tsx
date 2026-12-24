@@ -140,6 +140,14 @@ import '@/pages/logExplorer/style.less';
 // 未登录访问是先绕一趟 /login（含 SSO）再回来（lead 拍板 L-06，用户已确认）。
 import OAuthConsent from '@/pages/oauthConsent';
 import '@/pages/oauthConsent/locale';
+import BuiltInComponentsList from '@/pages/builtInComponents/List';
+import BuiltInAlertDetail from '@/pages/builtInComponents/AlertRules/Detail';
+import BuiltInDashboardDetail from '@/pages/builtInComponents/Dashboards/Detail';
+import '@/pages/builtInComponents/locale';
+import '@/pages/builtInComponents/style.less';
+import MetricsBuiltinList from '@/pages/metricsBuiltin/List';
+import '@/pages/metricsBuiltin/locale';
+import '@/pages/metricsBuiltin/style.less';
 
 const ENABLE_IBEX = import.meta.env.VITE_ENABLE_IBEX === 'true';
 
@@ -210,16 +218,20 @@ export default function Content() {
         <Route path='/dashboards/:id' exact component={DashboardDetail} />
         <Route path='/dashboards/share/:id' component={DashboardShare} />
         <Route path='/dashboards' component={Dashboard} />
-        <Route path='/dashboards-built-in' exact component={DashboardBuiltin} />
-        <Route path='/dashboards-built-in/detail' exact component={DashboardBuiltinDetail} />
+        <ProtectedRoute exact path='/components' requiredPerm='/components' component={BuiltInComponentsList} />
+        <ProtectedRoute exact path='/components/alert/detail' requiredPerm='/components' component={BuiltInAlertDetail} />
+        <ProtectedRoute exact path='/components/dashboard/detail' requiredPerm='/components' component={BuiltInDashboardDetail} />
+        <ProtectedRoute exact path='/metrics-built-in' requiredPerm='/metrics-built-in' component={MetricsBuiltinList} />
+        <Route path='/dashboards-built-in' exact render={() => <Redirect to='/components?tab=tab_dashboards' />} />
+        <Route path='/dashboards-built-in/detail' exact render={() => <Redirect to='/components?tab=tab_dashboards' />} />
         <Route path='/chart/:ids' component={Chart} />
         <Route path='/board/:id' exact component={Board}/>
 
         <Route exact path='/alert-rules/add/:bgid' component={AlertRuleAdd} />
         <Route exact path='/alert-rules/edit/:id' component={AlertRuleEdit} />
         <Route exact path='/alert-rules' component={AlertRules} />
-        <Route exact path='/alert-rules-built-in' component={AlertRulesBuiltin} />
-        <Route exact path='/alert-rules-built-in/detail' component={AlertRulesBuiltinDetail} />
+        <Route exact path='/alert-rules-built-in' render={() => <Redirect to='/components?tab=tab_alertRules' />} />
+        <Route exact path='/alert-rules-built-in/detail' render={() => <Redirect to='/components?tab=tab_alertRules' />} />
         <Route exact path='/alert-rules/brain/:id' component={StrategyBrain} />
         <Route exact path='/alert-mutes' component={Shield} />
         <Route exact path='/alert-mutes/add/:from?' component={AddShield} />

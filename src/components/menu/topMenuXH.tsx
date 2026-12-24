@@ -76,9 +76,14 @@ const getMenuList = (t) => {
           label: t('仪表盘'),
         },
         {
-          key: '/dashboards-built-in',
+          key: '/components',
           icon: <IconFont type='icon-Menu_Infrastructure' />,
-          label: t('内置仪表盘'),
+          label: t('集成中心'),
+        },
+        {
+          key: '/metrics-built-in',
+          icon: <IconFont type='icon-Menu_Infrastructure' />,
+          label: t('内置指标'),
         },
         {
           key: '/metric/explorer',

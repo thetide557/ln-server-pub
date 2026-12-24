@@ -18,6 +18,10 @@
 /** 往 g2 的注册表里塞自定义件（调色板、mark 等）。真实签名见 @antv/g2 的 api/library.d.ts */
 export declare function register(key: string, component: any): void;
 
+export declare function corelib(): any;
+export declare const Runtime: any;
+export declare function extend(runtime: any, library: any): new (options?: any) => any;
+
 /** g2 v5 的图表对象。真实签名见 @antv/g2 的 api/chart.d.ts */
 export declare class Chart {
   constructor(options?: any);
