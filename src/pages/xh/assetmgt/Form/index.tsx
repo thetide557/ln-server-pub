@@ -17,6 +17,14 @@ import queryString from 'query-string';
 import { getAssetsByConditionSimple } from '@/services/assets';
 import localeCompare from '@/pages/dashboard/Renderer/utils/localeCompare';
 import { serviceHierarchyOptions, deviceFormOptions } from '../catalog';
+import AssetCollectConfigCard from '../components/AssetCollectConfigCard';
+import {
+  matchAssetTypeForComponent,
+  parseComponentsDeepLink,
+  SECRET_CONFIGURED_SENTINEL,
+} from '../components/collectMeta';
+import { getPayloadByUUID } from '@/pages/builtInComponents/services';
+import { markPackStep } from '@/pages/builtInComponents/packProgress';
 import { AutoComplete } from 'antd';
 import { timestamp, timestampToCST, isSameDay, getPreviousWeekTimestamp } from '@/utils/day';
 import dayjs from 'dayjs';
@@ -50,14 +58,19 @@ export default function () {
   const [tabIndex, setTabIndex] = useState<string>('base_set');
   const [editType, setEditType] = useState<string>('insert');
   const history = useHistory();
+  const { search } = useLocation();
+  const { mode, id } = queryString.parse(search);
+  const deepLink = useMemo(() => parseComponentsDeepLink(search), [search]);
+
   const backToAssetList = () => {
+    if (deepLink.fromComponents && deepLink.component) {
+      history.push(`/components?component=${encodeURIComponent(deepLink.component)}&tab=tab_collectTpls`);
+      return;
+    }
     history.push({ pathname: '/xh/assetmgt', state: { isops: true } });
   };
 
   const [hasSave, setHasSave] = useState<boolean>(true);
-
-  const { search } = useLocation();
-  const { mode, id } = queryString.parse(search);
 
   const [properties, setProperties] = useState({});
 
@@ -393,7 +406,11 @@ export default function () {
         const passwordFields = dat?.params?.fields_with_a_password_entered || [];
         const formData = _.cloneDeep(dat);
         passwordFields.forEach((fieldName) => {
-          if (_.isNil(formData?.params?.[fieldName]) || formData.params[fieldName] === '') {
+          if (
+            _.isNil(formData?.params?.[fieldName]) ||
+            formData.params[fieldName] === '' ||
+            formData.params[fieldName] === SECRET_CONFIGURED_SENTINEL
+          ) {
             formData.params[fieldName] = PASSWORD_PLACEHOLDER_VALUE;
           }
         });
@@ -442,13 +459,50 @@ export default function () {
         assetTypes = assetTypes.filter(item => item.value !== "物理服务器" && item.value !== "虚拟服务器")
       }
       setAssetTypes(assetTypes);
-      // 资产信息新增时 设置资产类型的默认值
-      const asset_type = localStorage.getItem('left_asset_type')
-      if (!id && assetTypes.some(item => item.name === asset_type)) {
-        form.setFieldsValue({
-          type: asset_type,
-        });
-        setCurrentType(asset_type)
+      // 优先响应从新版集成中心「采集模板」带参跳入的一条龙深链
+      if (!id && deepLink.fromComponents) {
+        const matched = matchAssetTypeForComponent(assetTypes, deepLink);
+        const nextParams: Record<string, any> = {
+          ...(form.getFieldValue('params') || {}),
+          config_mode: matched.recommendedMode,
+        };
+        if (deepLink.cate && !matched.skipUpstreamPayloadDraft && (!matched.assetType?.plugin || matched.assetType.plugin === 'custom_plugin')) {
+          nextParams.plugin_override = deepLink.cate;
+        }
+        const nextFields: Record<string, any> = {
+          params: nextParams,
+        };
+        if (matched.assetType) {
+          nextFields.type = matched.assetType.name;
+          setCurrentType(matched.assetType.name);
+        }
+        if (matched.skipUpstreamPayloadDraft && (deepLink.component?.toUpperCase() === 'DAMENG' || deepLink.cate === 'dmdb')) {
+          message.info('已自动匹配羚牛原生达梦（dameng）采集配置');
+        } else if (deepLink.payloadUuid) {
+          try {
+            const payloadRes = await getPayloadByUUID(deepLink.payloadUuid);
+            if (payloadRes?.content) {
+              nextFields.configs = payloadRes.content;
+              nextFields.params = {
+                ...nextParams,
+                config_mode: 'custom_toml',
+              };
+            }
+          } catch {
+            // 拉取模板失败不阻断表单正常渲染
+          }
+        }
+        form.setFieldsValue(nextFields);
+        setAssetData((prev) => ({ ...prev, ...nextFields }));
+      } else {
+        // 资产信息新增时 设置资产类型的默认值
+        const asset_type = localStorage.getItem('left_asset_type');
+        if (!id && assetTypes.some((item) => item.name === asset_type)) {
+          form.setFieldsValue({
+            type: asset_type,
+          });
+          setCurrentType(asset_type);
+        }
       }
 
       const param = { limit: -1, types };
@@ -505,6 +559,12 @@ export default function () {
 
     if (editType !== 'edit') {
       await insertXHAsset(submitData);
+      if (deepLink.fromComponents && deepLink.component) {
+        markPackStep(deepLink.component, 'collect');
+        message.success('采集资产创建成功，已点亮集成中心「配置采集」进度');
+        history.push(`/components?component=${encodeURIComponent(deepLink.component)}&tab=tab_dashboards`);
+        return;
+      }
       message.success('添加成功');
       backToAssetList();
     } else {
@@ -1127,27 +1187,20 @@ export default function () {
 
               </Row>
             </Card>
-            {params.length > 0 && (
-              <Card {...panelBaseProps} title={'扩展属性'} className='card_base'>
-                <Row gutter={10}>
-                  {params.map((v) => {
-                    return (
-                      <Col span={12} key={`col-${v.name}`}>
-                        <Form.Item
-                          label={v.label}
-                          name={['params', v.name]}
-                          key={`formitem=${v.name}`}
-                          valuePropName={v.type === 'checkbox' ? 'checked' : 'value'}
-                          rules={[{ required: v.required === 'true' ? true : false }]}
-                        >
-                          {renderFormItem(v)}
-                        </Form.Item>
-                      </Col>
-                    );
-                  })}
-                </Row>
-              </Card>
-            )}
+            <AssetCollectConfigCard
+              form={form}
+              panelBaseProps={panelBaseProps}
+              currentType={currentType}
+              plugin={assetTypes.find((v) => v.name === currentType)?.plugin || deepLink.cate}
+              componentHint={deepLink.component}
+              paramsSchema={assetTypes.find((v) => v.name === currentType)?.form || params}
+              mode={mode as string}
+              assetId={id as string}
+              storedPasswordFields={fields_with_a_password_entered}
+              onPasswordDraftChange={(fieldName, draftValue) => {
+                map[fieldName] = draftValue;
+              }}
+            />
           </div>
         )}
         {tabIndex != 'base_set' && tabIndex != 'maintenance' && (

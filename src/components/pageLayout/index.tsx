@@ -120,4 +120,7 @@ const PageLayout: React.FC<IPageLayoutProps> = ({ icon, title, rightArea, introI
   );
 };
 
+/** 离线内网安全垫片：屏蔽跳往公网文档站的外链按钮 */
+export const HelpLink: React.FC<{ src?: string }> = () => null;
+
 export default PageLayout;

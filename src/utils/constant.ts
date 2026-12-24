@@ -129,3 +129,9 @@ export const THEME = {
 // fe 出处：fe ee48e701 src/utils/constant.ts:86（值一字不差）。
 // 本文件的 IS_PLUS（:22）/ N9E_PATHNAME（:23）是羚牛自己改过的（F-02 单一来源），一个字没动。
 export const PRIMARY_COLOR = '#6C53B1';
+
+export const LANGUAGE_MAP: Record<string, string> = {
+  zh_CN: '简体中文',
+  zh_HK: '繁體中文',
+  en_US: 'English',
+};

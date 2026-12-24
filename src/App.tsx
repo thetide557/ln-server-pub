@@ -86,7 +86,9 @@ export interface ICommonState {
   setBusiGroups: (groups: { name: string; id: number; label_value?: string }[]) => void;
   curBusiId: number;
   permList: string[],
+  perms?: string[];
   setPermList: ([]) => void;
+  reloadGroupedDatasourceList?: () => void;
   organizationId: number;
   queryCondition: string;
   setCurBusiId: (id: number) => void;
@@ -187,8 +189,24 @@ function App() {
       }));
     },
     permList: [],
+    perms: [],
     setPermList: (permList) => {
-      setCommonState((state: any) => ({ ...state, permList }));
+      setCommonState((state: any) => ({ ...state, permList, perms: permList }));
+    },
+    reloadGroupedDatasourceList: () => {
+      getDatasourceBriefList().then((datasourceList) => {
+        setCommonState((state) => ({
+          ...state,
+          datasourceList,
+          groupedDatasourceList: _.groupBy(datasourceList, 'plugin_type') as {
+            [index: string]: {
+              name: string;
+              id: number;
+              plugin_type: string;
+            }[];
+          },
+        }));
+      });
     },
     busiGroups: [],
     setBusiGroups: (busiGroups) => {
@@ -362,6 +380,7 @@ function App() {
               profile,
               busiGroups,
               permList,
+              perms: permList,
               datasourceCateOptions: getAuthorizedDatasourceCates(feats, isPlus),
               groupedDatasourceList: _.groupBy(datasourceList, 'plugin_type'),
               datasourceList: datasourceList,
